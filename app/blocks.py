@@ -152,22 +152,34 @@ def _evidence(conn, reporter_id, message_id, target_id):
 
 
 def _client_evidence(items):
-    """Доказательства, присланные приложением автора жалобы (в режиме «сервер как труба»
-    сообщений на сервере уже нет). Сильно ограничиваем и помечаем как присланные автором."""
+    """Доказательства, присланные приложением автора жалобы (на сервере сообщения лежат только
+    в зашифрованном виде или уже удалены). Сильно ограничиваем и помечаем как присланные автором.
+    Если к сообщению приложена подпись отправителя — проверяем её по открытому ключу из базы:
+    verified=True значит, что слова действительно написал этот человек."""
     out = []
     for it in (items or [])[:10]:
         if not isinstance(it, dict):
             continue
-        out.append({"from": str(it.get("from", ""))[:80], "text": str(it.get("text", ""))[:300],
-                    "at": str(it.get("at", ""))[:40], "source": "reporter"})
-    return out
+        item = {"from": str(it.get("from", ""))[:80], "text": str(it.get("text", ""))[:300],
+                "at": str(it.get("at", ""))[:40], "source": "reporter"}
+        if isinstance(it.get("sg"), dict):
+            item["uid"] = str(it.get("uid", ""))[:64]
+            item["sg"] = it["sg"]
+        out.append(item)
+    from app import e2ee
+    return e2ee.verify_evidence(out)
 
 
 def create_report(reporter_id, target_user_id, reason, details="", message_id=None, client_evidence=None, client_space_id=None):
     if reason not in REPORT_REASONS:
         return None, "Выберите причину жалобы"
     with get_connection() as conn:
-        evidence, target_id, space_id = _evidence(conn, reporter_id, message_id, target_user_id)
+        from app import e2ee as e2ee_mod
+        if e2ee_mod.enabled():
+            # сообщения на сервере зашифрованы: доказательства присылает приложение автора жалобы
+            evidence, target_id, space_id = [], target_user_id, None
+        else:
+            evidence, target_id, space_id = _evidence(conn, reporter_id, message_id, target_user_id)
         if evidence is None or (message_id and not evidence and client_evidence):
             from app import relay as relay_mod
             supplied = _client_evidence(client_evidence) if relay_mod.enabled() else []

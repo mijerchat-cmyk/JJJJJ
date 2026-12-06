@@ -12,19 +12,11 @@ from app.messages import (
     create_message, get_conversation, get_conversations,
     mark_read, mark_played, set_pinned, delete_message,
 )
-from app.workspace import (
-    get_settings, update_settings,
-    create_space, get_spaces, get_space, update_space, set_privacy, delete_space,
-    get_members, add_member, remove_member, set_member_role, get_member_role,
-    can_manage, is_member, join_space, search_public_spaces,
-    can_do, set_permissions, set_member_muted,
-    create_device, get_devices,
-)
+from app.workspace import get_settings, update_settings
 from app.contacts import add_contact, get_contact_ids, remove_contact, get_contact_aliases, set_contact_alias
 from app.blocks import block_user, unblock_user, is_blocked, get_blocked_ids
-APP_VERSION = "v18-email-login"
+APP_VERSION = "v19-e2ee"
 
-from app import workspace as invites
 from app import messages as messages_mod
 from app import workspace as pins_mod
 from app import blocks as blocks_mod
@@ -33,16 +25,13 @@ from app import devices as devices_mod
 from app import relay as relay_mod
 from app import email_auth
 from app import drive_auth
+from app import e2ee as e2ee_mod
 import re
 try:
     from app import web_assets          # PWA и страницы правил (необязательный файл)
 except ImportError:
     web_assets = None
 from app import users as users_mod
-from app.space_messages import (
-    create_space_message, get_space_messages,
-    set_space_pinned, delete_space_message, get_space_message,
-)
 from app import calls
 
 
@@ -325,10 +314,7 @@ class Handler(BaseHTTPRequestHandler):
             parts = route[len("/api/activity/"):].split("/")
             if len(parts) == 2:
                 viewer, chat_id = parts
-                if get_space(chat_id):
-                    acts = users_mod.get_activity(chat_id, exclude_user=viewer)
-                else:
-                    acts = [a for a in users_mod.get_activity(viewer) if a["user_id"] == chat_id]
+                acts = [a for a in users_mod.get_activity(viewer) if a["user_id"] == chat_id]
                 for a in acts:
                     u = get_user(a["user_id"])
                     a["name"] = u["display_name"] if u else ""
@@ -357,11 +343,28 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(200, blocks_mod.list_reports_for_admin())
             return
 
+        # ---- ключи шифрования ----
+        # Открытые ключи человека (они не секретные: ими запирают письма и проверяют подписи).
+        if route.startswith("/api/keys/"):
+            keys = e2ee_mod.get_public(route[len("/api/keys/"):])
+            self.send_json(200, keys or {"enc_pub": None, "sig_pub": None})
+            return
+        # Свои ключи вместе с запертым закрытым ключом — только со своего устройства.
+        if route == "/api/keys-blob":
+            user_id, _device = self._device_auth()
+            if not user_id:
+                self.send_json(401, {"error": "Сеанс недействителен", "session_invalid": True})
+                return
+            self.send_json(200, e2ee_mod.get_mine(user_id))
+            return
+
         # Публичные настройки для страницы (Google Client ID не секретный)
         if self.path == "/api/config":
             self.send_json(200, {"google_client_id": google_auth.client_id(),
                                  "email_login": email_auth.configured(),
-                                 "relay_mode": relay_mod.enabled(), "drive_offline": drive_auth.configured()})
+                                 "relay_mode": relay_mod.enabled(), "drive_offline": drive_auth.configured(),
+                                 "e2ee": e2ee_mod.enabled(),
+                                 "e2ee_since": e2ee_mod.since() if e2ee_mod.enabled() else ""})
             return
 
         # Проверка сервера
@@ -377,12 +380,6 @@ class Handler(BaseHTTPRequestHandler):
             })
             return
 
-        # Идёт ли сейчас групповой звонок в этой группе (для кнопки «Присоединиться»)
-        if self.path.startswith("/api/group-call/"):
-            space_id = self.path.replace("/api/group-call/", "", 1).split("?")[0]
-            self.send_json(200, calls.group_room_status(space_id))
-            return
-
         if self.path.startswith("/api/settings/"):
             user_id = self.path.replace("/api/settings/", "", 1)
             if not get_user(user_id):
@@ -391,10 +388,6 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(200, get_settings(user_id))
             return
 
-        # /api/spaces/find/<space_id>       -> публичная карточка пространства (для "join по id")
-        # /api/spaces/search/<query>        -> поиск публичных каналов/групп по названию
-        # /api/spaces/<space_id>/members    -> список участников
-        # /api/spaces/<user_id>             -> список пространств, где user_id состоит участником
         # Статус «в сети»: /api/presence/<user_id>?viewer=<id>
         if self.path.startswith("/api/presence/"):
             target = self.path.replace("/api/presence/", "", 1).split("?")[0]
@@ -404,58 +397,6 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(200, info)
             else:
                 self.send_json(404, {"error": "User not found"})
-            return
-
-        # Предпросмотр ссылки-приглашения: /api/invites/<code>
-        if self.path.startswith("/api/invites/"):
-            code = self.path.replace("/api/invites/", "", 1).split("?")[0]
-            info = invites.preview(code)
-            if info:
-                self.send_json(200, info)
-            else:
-                self.send_json(404, {"error": "Ссылка не найдена"})
-            return
-
-        if self.path.startswith("/api/spaces/"):
-            remainder = self.path.replace("/api/spaces/", "", 1).split("?")[0]
-            parts = remainder.split("/")
-
-            if len(parts) == 2 and parts[1] == "invites":
-                q = parse_qs(urlsplit(self.path).query)
-                by = (q.get("by") or [""])[0]
-                space_id = parts[0]
-                if not get_space(space_id):
-                    self.send_json(404, {"error": "Space not found"})
-                elif not can_do(space_id, by, "invite_link"):
-                    self.send_json(403, {"error": "Нет права управлять ссылками"})
-                else:
-                    self.send_json(200, invites.list_invites(space_id))
-                return
-
-            if parts[0] == "find" and len(parts) == 2:
-                space = get_space(parts[1])
-                if not space:
-                    self.send_json(404, {"error": "Space not found"})
-                elif space["is_private"]:
-                    self.send_json(403, {"error": "This space is private"})
-                else:
-                    self.send_json(200, space)
-                return
-
-            if parts[0] == "search" and len(parts) == 2:
-                self.send_json(200, search_public_spaces(parts[1]))
-                return
-
-            if len(parts) == 2 and parts[1] == "members":
-                space_id = parts[0]
-                if not get_space(space_id):
-                    self.send_json(404, {"error": "Space not found"})
-                else:
-                    self.send_json(200, get_members(space_id))
-                return
-
-            user_id = parts[0]
-            self.send_json(200, get_spaces(user_id))
             return
 
         # Контакты пользователя (добавленные по user id) — отдаём сразу
@@ -524,17 +465,6 @@ class Handler(BaseHTTPRequestHandler):
             viewer = params.get("viewer", [None])[0]
             messages = get_conversation(user_a, user_b, viewer=viewer)
             self.send_json(200, messages)
-            return
-
-        # История сообщений внутри канала/группы
-        if self.path.startswith("/api/space-messages/"):
-            parsed = urlsplit(self.path)
-            space_id = parsed.path.replace("/api/space-messages/", "", 1)
-            viewer = parse_qs(parsed.query).get("viewer", [None])[0]
-            if not get_space(space_id):
-                self.send_json(404, {"error": "Space not found"})
-                return
-            self.send_json(200, get_space_messages(space_id, viewer=viewer))
             return
 
         # Список пользователей, которых заблокировал user_id
@@ -625,28 +555,15 @@ class Handler(BaseHTTPRequestHandler):
         # (ноутбук, пока пишешь с телефона) тоже сразу видят изменение.
         if path == "/api/messages":
             return "msg", [g("to_user"), g("from_user")]
-        if path == "/api/space-messages":
-            return "msg", [m["user_id"] for m in get_members(g("space_id"))] + [g("from_user")]
         if path == "/api/messages/read":
             return "msg", [g("other_id"), g("reader_id")]
         if path in ("/api/messages/played", "/api/messages/pin", "/api/messages/delete", "/api/reactions"):
             m = messages_mod.get_message(g("message_id"))
             if m:
                 return "msg", [m["from_user"], m["to_user"], g("user_id")]
-            sm = get_space_message(g("message_id"))
-            if sm:
-                return "msg", [x["user_id"] for x in get_members(sm["space_id"])] + [g("user_id")]
-            return None
-        if path in ("/api/space-messages/pin", "/api/space-messages/delete"):
-            sm = get_space_message(g("message_id"))
-            if sm:
-                return "msg", [x["user_id"] for x in get_members(sm["space_id"])] + [g("user_id")]
             return None
         if path == "/api/activity":
-            chat = g("chat_id")
-            if get_space(chat):
-                return "activity", [m["user_id"] for m in get_members(chat) if m["user_id"] != g("user_id")]
-            return "activity", [chat]
+            return "activity", [g("chat_id")]
         return None
 
     def do_POST(self):
@@ -692,6 +609,22 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(status, error if isinstance(error, dict) else {"error": error})
                 return
             self.send_json(status, result)
+            return
+
+        # Ключи шифрования: записать (кто первый, тот и записал) или сбросить.
+        # Только со своего устройства: пользователь определяется по токену устройства.
+        if self.path in ("/api/keys", "/api/keys/reset"):
+            user_id, _device = self._device_auth()
+            if not user_id:
+                self.send_json(401, {"error": "Сеанс недействителен", "session_invalid": True})
+                return
+            if self.path == "/api/keys/reset":
+                e2ee_mod.reset(user_id)
+                self.send_json(200, {"ok": True})
+                return
+            data = self.read_json_body() or {}
+            status, payload = e2ee_mod.register(user_id, data.get("enc_pub"), data.get("sig_pub"), data.get("blob"))
+            self.send_json(status, payload)
             return
 
         # Вход / регистрация через Google.
@@ -870,23 +803,12 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(200, {"ok": True})
             return
 
-        # ---- прочитано в группе ----
-        if self.path == "/api/space-read":
-            data = self.read_json_body() or {}
-            uid, sid = str(data.get("user_id", "")), str(data.get("space_id", ""))
-            if is_member(sid, uid):
-                messages_mod.mark_space_read(sid, uid)
-            self.send_json(200, {"ok": True})
-            return
-
         # ---- реакция: {message_id, user_id, emoji} ----
         if self.path == "/api/reactions":
             data = self.read_json_body() or {}
             mid, uid = str(data.get("message_id", "")), str(data.get("user_id", ""))
             msg = messages_mod.get_message(mid)
-            smsg = None if msg else get_space_message(mid)
-            allowed = (msg and uid in (msg["from_user"], msg["to_user"])) or (smsg and is_member(smsg["space_id"], uid))
-            if not allowed:
+            if not (msg and uid in (msg["from_user"], msg["to_user"])):
                 self.send_json(404, {"error": "Message not found"})
                 return
             messages_mod.set_reaction(mid, uid, str(data.get("emoji", "")))
@@ -950,6 +872,16 @@ class Handler(BaseHTTPRequestHandler):
             reply_to = data.get("reply_to") or None
             forwarded_from = data.get("forwarded_from") or None
 
+            # Сквозное шифрование: открытый текст сервер не принимает вообще.
+            # Всё, что раньше лежало отдельными полями (ответ, пересылка, волна голосового),
+            # теперь едет внутри зашифрованного конверта, поэтому здесь эти поля пустые.
+            if e2ee_mod.enabled():
+                ok, error = e2ee_mod.check_wire(text, msg_type, audio_data)
+                if not ok:
+                    self.send_json(400, {"error": error})
+                    return
+                waveform = reply_to = forwarded_from = None
+
             if not from_user or not to_user:
                 self.send_json(400, {
                     "error": "from_user and to_user are required"
@@ -996,6 +928,7 @@ class Handler(BaseHTTPRequestHandler):
 
             except Exception as error:
                 print("CREATE MESSAGE ERROR:", error)
+
                 self.send_json(500, {
                     "error": "Failed to send message"
                 })
@@ -1042,83 +975,6 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(200, {"ok": True})
             return
 
-        # ---- закрепление / удаление сообщений в группах и каналах ----
-        if self.path in ("/api/space-messages/pin", "/api/space-messages/delete"):
-            data = self.read_json_body() or {}
-            message_id = str(data.get("message_id", "")).strip()
-            user_id = str(data.get("user_id", "")).strip()
-            msg = get_space_message(message_id)
-            if not msg or not is_member(msg["space_id"], user_id):
-                self.send_json(404, {"error": "Message not found"})
-                return
-            manager = can_manage(msg["space_id"], user_id)
-            if self.path.endswith("/pin"):
-                if not can_do(msg["space_id"], user_id, "pin"):
-                    self.send_json(403, {"error": "Нет права закреплять сообщения"})
-                    return
-                self.send_json(200, set_space_pinned(message_id, bool(data.get("pinned", True))))
-                return
-            ok, error = delete_space_message(message_id, user_id, bool(data.get("for_everyone")), manager)
-            if not ok:
-                self.send_json(403, {"error": error})
-                return
-            self.send_json(200, {"ok": True})
-            return
-
-        if self.path == "/api/spaces":
-            data = self.read_json_body() or {}
-            owner_id = str(data.get("owner_id", "")).strip()
-            name = str(data.get("name", "")).strip()
-            kind = str(data.get("kind", "")).strip()
-            description = str(data.get("description", "")).strip()
-            photo = data.get("photo") or None
-            is_private = bool(data.get("is_private"))
-            if not owner_id or not name or kind != "group":  # каналы убраны — остались только группы
-                self.send_json(400, {"error": "owner_id, name and valid kind are required"})
-                return
-            if not get_user(owner_id):
-                self.send_json(404, {"error": "User not found"})
-                return
-            self.send_json(201, create_space(owner_id, name, kind, description=description, photo=photo, is_private=is_private))
-            return
-
-        # Вступить в ПУБЛИЧНОЕ пространство, зная его id (найдено как
-        # обычный собеседник, см. GET /api/spaces/find/<id>).
-        if self.path.startswith("/api/spaces/") and self.path.endswith("/join"):
-            space_id = self.path[len("/api/spaces/"):-len("/join")]
-            data = self.read_json_body() or {}
-            user_id = str(data.get("user_id", "")).strip()
-            if not user_id or not get_user(user_id):
-                self.send_json(404, {"error": "User not found"})
-                return
-            space, error = join_space(space_id, user_id)
-            if error:
-                self.send_json(403 if "private" in error else 404, {"error": error})
-                return
-            self.send_json(200, space)
-            return
-
-        # Добавить участника вручную по username (владелец/админ добавляет
-        # кого-то, кто уже существует в системе — для приватных пространств
-        # это единственный способ привести нового человека).
-        if self.path.startswith("/api/spaces/") and self.path.endswith("/members"):
-            space_id = self.path[len("/api/spaces/"):-len("/members")]
-            data = self.read_json_body() or {}
-            by = str(data.get("by", "")).strip()
-            username = str(data.get("username", "")).strip()
-            if not get_space(space_id):
-                self.send_json(404, {"error": "Space not found"})
-                return
-            if not can_do(space_id, by, "add_members"):
-                self.send_json(403, {"error": "Нет права добавлять участников"})
-                return
-            target = find_by_username(username) if username else None
-            if not target:
-                self.send_json(404, {"error": "Пользователь с таким username не найден"})
-                return
-            self.send_json(200, add_member(space_id, target["id"]))
-            return
-
         # Пульс присутствия: {user_id, hide_status?}
         if self.path == "/api/presence":
             data = self.read_json_body() or {}
@@ -1132,58 +988,6 @@ class Handler(BaseHTTPRequestHandler):
                     return
             users_mod.touch_user(uid)
             self.send_json(200, users_mod.get_presence(uid, uid))
-            return
-
-        # Создать ссылку-приглашение: {by, hours?, max_uses?}
-        if self.path.startswith("/api/spaces/") and self.path.endswith("/invites"):
-            space_id = self.path[len("/api/spaces/"):-len("/invites")]
-            data = self.read_json_body() or {}
-            by = str(data.get("by", "")).strip()
-            if not get_space(space_id):
-                self.send_json(404, {"error": "Space not found"})
-                return
-            if not can_do(space_id, by, "invite_link"):
-                self.send_json(403, {"error": "Нет права создавать ссылки"})
-                return
-            try:
-                hours = float(data["hours"]) if data.get("hours") else None
-                max_uses = int(data["max_uses"]) if data.get("max_uses") else None
-            except (TypeError, ValueError):
-                self.send_json(400, {"error": "Неверные параметры"})
-                return
-            if (hours is not None and not 0 < hours <= 24 * 365) or (max_uses is not None and not 0 < max_uses <= 100000):
-                self.send_json(400, {"error": "Неверные параметры"})
-                return
-            self.send_json(201, invites.create_invite(space_id, by, hours, max_uses))
-            return
-
-        # Вступить по ссылке: {user_id}
-        if self.path.startswith("/api/invites/") and self.path.endswith("/join"):
-            code = self.path[len("/api/invites/"):-len("/join")]
-            data = self.read_json_body() or {}
-            user_id = str(data.get("user_id", "")).strip()
-            if not get_user(user_id):
-                self.send_json(404, {"error": "User not found"})
-                return
-            space, error = invites.use_invite(code, user_id)
-            if error:
-                self.send_json(400, {"error": error})
-            else:
-                self.send_json(200, space)
-            return
-
-        if self.path.startswith("/api/spaces/") and self.path.endswith("/leave"):
-            space_id = self.path[len("/api/spaces/"):-len("/leave")]
-            data = self.read_json_body() or {}
-            user_id = str(data.get("user_id", "")).strip()
-            space = get_space(space_id)
-            if not space:
-                self.send_json(404, {"error": "Space not found"})
-                return
-            if space["owner_id"] == user_id:
-                self.send_json(400, {"error": "Owner cannot leave — delete the space instead"})
-                return
-            self.send_json(200, remove_member(space_id, user_id))
             return
 
         # Добавить контакт по username (тому самому @тегу, что в профиле).
@@ -1251,53 +1055,6 @@ class Handler(BaseHTTPRequestHandler):
             blocked_id = str(data.get("blocked_id", "")).strip()
             unblock_user(blocker_id, blocked_id)
             self.send_json(200, {"ok": True})
-            return
-
-        # Отправка сообщения внутри канала/группы. В группе может писать
-        # любой участник; в канале — только владелец/админ.
-        if self.path == "/api/space-messages":
-            data = self.read_json_body() or {}
-            space_id = str(data.get("space_id", "")).strip()
-            from_user = str(data.get("from_user", "")).strip()
-            text = str(data.get("text", "")).strip()
-            msg_type = str(data.get("type", "text")).strip() or "text"
-            audio_data = data.get("audio_data")
-            waveform = data.get("waveform")
-            reply_to = data.get("reply_to") or None
-            forwarded_from = data.get("forwarded_from") or None
-
-            space = get_space(space_id)
-            if not space:
-                self.send_json(404, {"error": "Space not found"})
-                return
-            if not get_user(from_user):
-                self.send_json(404, {"error": "User not found"})
-                return
-            if users_mod.is_banned(from_user):
-                self.send_json(403, {"error": "Ваш аккаунт заблокирован за нарушение правил"})
-                return
-            if not is_member(space_id, from_user):
-                self.send_json(403, {"error": "Not a member of this space"})
-                return
-            need = "media" if msg_type in ("voice", "video", "image", "file") else "send"
-            if not can_do(space_id, from_user, need):
-                self.send_json(403, {"error": "Вам запрещено отправлять сообщения в этой группе" if need == "send" else "Вам запрещено отправлять медиа в этой группе"})
-                return
-
-            if msg_type in ("voice", "video", "image", "file"):
-                if not audio_data:
-                    self.send_json(400, {"error": "audio_data is required for media messages"})
-                    return
-            elif not text:
-                self.send_json(400, {"error": "text is required"})
-                return
-
-            try:
-                message = create_space_message(space_id, from_user, text=text, msg_type=msg_type, audio_data=audio_data, waveform=waveform, reply_to=reply_to, forwarded_from=forwarded_from)
-                self.send_json(201, message)
-            except Exception as error:
-                print("CREATE SPACE MESSAGE ERROR:", error)
-                self.send_json(500, {"error": "Failed to send message"})
             return
 
         if self.path in ("/api/relay/ack", "/api/relay/event"):
@@ -1375,66 +1132,6 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(200, update_settings(user_id, self.read_json_body() or {}))
             return
 
-        # /api/spaces/<id>/members/<user_id>  -> сменить роль (admin/member)
-        # /api/spaces/<id>                    -> изменить название/фото/описание/фон
-        if self.path.startswith("/api/spaces/"):
-            remainder = self.path.replace("/api/spaces/", "", 1).split("?")[0]
-            parts = remainder.split("/")
-            data = self.read_json_body() or {}
-            by = str(data.get("by", "")).strip()
-
-            if len(parts) == 2 and parts[1] == "permissions":
-                space_id = parts[0]
-                if not get_space(space_id):
-                    self.send_json(404, {"error": "Space not found"})
-                elif not can_manage(space_id, by):
-                    self.send_json(403, {"error": "Только владелец или админ меняет права"})
-                else:
-                    set_permissions(space_id, data.get("permissions") or {})
-                    self.send_json(200, get_space(space_id))
-                return
-
-            if len(parts) == 4 and parts[1] == "members" and parts[3] == "mute":
-                space_id, target_id = parts[0], parts[2]
-                if not get_space(space_id):
-                    self.send_json(404, {"error": "Space not found"})
-                elif not can_manage(space_id, by):
-                    self.send_json(403, {"error": "Только владелец или админ может заглушать"})
-                elif get_member_role(space_id, target_id) in (None, "owner", "admin"):
-                    self.send_json(400, {"error": "Нельзя заглушить этого участника"})
-                else:
-                    self.send_json(200, set_member_muted(space_id, target_id, bool(data.get("muted", True))))
-                return
-
-            if len(parts) == 3 and parts[1] == "members":
-                space_id, _, target_id = parts
-                role = str(data.get("role", "")).strip()
-                if not get_space(space_id):
-                    self.send_json(404, {"error": "Space not found"})
-                elif not can_manage(space_id, by):
-                    self.send_json(403, {"error": "Only the owner or an admin can change roles"})
-                elif role not in ("admin", "member"):
-                    self.send_json(400, {"error": "role must be 'admin' or 'member'"})
-                elif get_member_role(space_id, target_id) == "owner":
-                    self.send_json(400, {"error": "Cannot change the owner's role"})
-                else:
-                    self.send_json(200, set_member_role(space_id, target_id, role))
-                return
-
-            if len(parts) == 1:
-                space_id = parts[0]
-                space = get_space(space_id)
-                if not space:
-                    self.send_json(404, {"error": "Space not found"})
-                elif not can_manage(space_id, by):
-                    self.send_json(403, {"error": "Only the owner or an admin can edit this space"})
-                else:
-                    updated = update_space(space_id, data)
-                    if "is_private" in data:
-                        updated = set_privacy(space_id, bool(data.get("is_private")))
-                    self.send_json(200, updated)
-                return
-
         self.send_json(404, {"error": "Not found"})
 
     def do_DELETE(self):
@@ -1452,58 +1149,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(200, {"ok": True})
             return
 
-        # /api/spaces/<id>/members/<user_id>  -> убрать участника (сам вышел,
-        #                                         либо владелец/админ выгнал)
-        # /api/spaces/<id>                    -> удалить канал/группу (только владелец)
         # /api/contacts/<owner_id>/<contact_user_id> -> убрать контакт
-        if self.path.startswith("/api/spaces/"):
-            remainder = self.path.replace("/api/spaces/", "", 1).split("?")[0]
-            parts = remainder.split("/")
-            data = self.read_json_body() or {}
-            by = str(data.get("by", "")).strip()
-
-            if len(parts) == 3 and parts[1] == "invites":
-                space_id, code = parts[0], parts[2]
-                q = parse_qs(urlsplit(self.path).query)
-                by = (q.get("by") or [""])[0] or by
-                if not get_space(space_id):
-                    self.send_json(404, {"error": "Space not found"})
-                elif not can_do(space_id, by, "invite_link"):
-                    self.send_json(403, {"error": "Нет права"})
-                else:
-                    invites.revoke_invite(space_id, code)
-                    self.send_json(200, {"ok": True})
-                return
-
-            if len(parts) == 3 and parts[1] == "members":
-                space_id, _, target_id = parts
-                if not get_space(space_id):
-                    self.send_json(404, {"error": "Space not found"})
-                    return
-                # Разрешено: сам участник выходит (by == target_id),
-                # либо это делает владелец/админ.
-                if by != target_id and not can_manage(space_id, by):
-                    self.send_json(403, {"error": "Not allowed"})
-                    return
-                if get_member_role(space_id, target_id) == "owner":
-                    self.send_json(400, {"error": "Owner cannot be removed — delete the space instead"})
-                    return
-                self.send_json(200, remove_member(space_id, target_id))
-                return
-
-            if len(parts) == 1:
-                space_id = parts[0]
-                space = get_space(space_id)
-                if not space:
-                    self.send_json(404, {"error": "Space not found"})
-                    return
-                if space["owner_id"] != by:
-                    self.send_json(403, {"error": "Only the owner can delete this space"})
-                    return
-                delete_space(space_id)
-                self.send_json(200, {"ok": True})
-                return
-
         if self.path.startswith("/api/contacts/"):
             remainder = self.path.replace("/api/contacts/", "", 1)
             parts = remainder.split("/")
@@ -1520,6 +1166,8 @@ class Handler(BaseHTTPRequestHandler):
 # =====================================================
 
 init_db()
+e2ee_mod.init()
+pins_mod.purge_groups()
 
 import os
 

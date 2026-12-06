@@ -110,28 +110,7 @@ def unread_summary(user_id):
                 (r["chat_id"], user_id)).fetchone()
             out[r["chat_id"]] = {"count": r["cnt"], "sender": last["display_name"] if last else "",
                                  "type": last["type"] if last else "text", "preview": (last["text"] or "")[:80] if last else ""}
-        # группы: сообщения от других после последнего прочтения
-        for sp in conn.execute("SELECT space_id FROM space_members WHERE user_id = ?", (user_id,)).fetchall():
-            sid = sp["space_id"]
-            rd = conn.execute("SELECT last_read_at FROM space_reads WHERE space_id=? AND user_id=?", (sid, user_id)).fetchone()
-            since = rd["last_read_at"] if rd else "1970"
-            c = conn.execute(
-                "SELECT COUNT(*) AS n FROM space_messages WHERE space_id=? AND from_user != ? AND created_at > ? AND type != 'call'",
-                (sid, user_id, since)).fetchone()["n"]
-            if c:
-                last = conn.execute(
-                    "SELECT m.type, m.text, u.display_name FROM space_messages m JOIN users u ON u.id = m.from_user "
-                    "WHERE m.space_id=? AND m.from_user != ? ORDER BY m.created_at DESC LIMIT 1", (sid, user_id)).fetchone()
-                out[sid] = {"count": c, "sender": last["display_name"] if last else "",
-                            "type": last["type"] if last else "text", "preview": (last["text"] or "")[:80] if last else ""}
     return out
-
-
-def mark_space_read(space_id, user_id):
-    with get_connection() as conn:
-        conn.execute("INSERT OR REPLACE INTO space_reads (space_id, user_id, last_read_at) VALUES (?, ?, ?)",
-                     (space_id, user_id, _now()))
-        conn.commit()
 
 
 def get_conversations(user_id):
