@@ -5521,7 +5521,7 @@ attachFileInput.addEventListener('change', () => { const file = attachFileInput.
 // ==========================================================
 // Статус «в сети»
 // ==========================================================
-const CLIENT_VERSION = 'v16-nogroupcall';
+const CLIENT_VERSION = 'v19-e2ee';
 async function presencePing(extra){
   const me = getCurrentUser(); if(!me) return null;
   try{
@@ -5756,7 +5756,7 @@ async function openAdminPanel(){
       box.innerHTML = `<div class="adm-head">${escapeHtml(g.target.display_name)} <span style="font-weight:400;color:var(--text-dim)">@${escapeHtml(g.target.username)}</span>${g.needs_review ? '<span class="adm-badge">Требует проверки</span>' : ''}${g.target.banned ? '<span class="adm-badge">заблокирован</span>' : ''}</div>
         <div class="adm-sub">Жалоб: ${g.reports.length} · от разных людей: ${g.reporters}</div>` +
         g.reports.map(r => `<div class="adm-report"><b>${escapeHtml(r.reason)}</b> — от @${escapeHtml(r.reporter_username)}${r.space ? ' · группа «' + escapeHtml(r.space) + '»' : ''}${r.details ? '<div>' + escapeHtml(r.details) + '</div>' : ''}
-          <div class="adm-ev">${r.evidence.map(e => `<div><b>${escapeHtml(e.from)}:</b> ${escapeHtml(e.text)}</div>`).join('') || 'Без приложенных сообщений'}</div></div>`).join('') +
+          <div class="adm-ev">${r.evidence.map(e => `<div><b>${escapeHtml(e.from)}:</b> ${escapeHtml(e.text)}${e.verified === true ? ' <span title="Подпись отправителя проверена">✅</span>' : e.verified === false ? ' <span title="Подпись не сошлась">⚠️</span>' : ''}</div>`).join('') || 'Без приложенных сообщений'}</div></div>`).join('') +
         `<div class="adm-acts"><button data-a="dismiss">Отклонить</button><button class="danger" data-a="ban">Заблокировать аккаунт</button></div>`;
       box.querySelectorAll('[data-a]').forEach(b => b.onclick = async () => {
         if(b.dataset.a === 'ban' && !confirm(`Заблокировать @${g.target.username}?`)) return;
@@ -6598,6 +6598,7 @@ async function initGoogleSignIn(){
 
 </script>
 
+<style id="no-groups">[data-space-kind="group"],.chat-tab[data-filter="groups"]{display:none!important}</style>
 <style id="v6-fixed-css">
 /* Фронтальная камера — зеркалим. Основная (задняя) камера — НЕ зеркалим. */
 .camera-preview.rear-camera { transform: scaleX(1) !important; }
@@ -6878,6 +6879,7 @@ const histPut = (k, v) => idb('history', 'readwrite', st => { st.put(v, k); });
 const histAll = () => idb('history', 'readonly', st => st.getAll());
 function wipeLocal(userId){ try{ drive.rt = null; drive.token = null; drive.exp = 0; }catch{}
   state.mk = null;
+  try{ e2eForget(); }catch{}
   const uid = userId || (me() || {}).id;
   try{ relayStop(); }catch{}
   try{ indexedDB.deleteDatabase('mijer_e2e_' + uid); }catch{}
@@ -7158,7 +7160,7 @@ const actions = {
       setBusy(T().working);
       await connectDrive(true);
       const files = await driveList(); const kf = files.find(f => f.name === prefix() + 'keyfile.json');
-      await driveWrite(prefix() + 'keyfile.json', JSON.stringify(ui.pendingKeyfile), kf && kf.id);
+      await driveWrite(prefix() + 'keyfile.json', JSON.stringify(ui.pendingKeyfile), kf && kf.id); try{ await e2eServerReset(); }catch{}
       await saveMk(ui.pendingMk);
       writeMeta({enabled: true}); ui.pendingMk = null; ui.pendingKeyfile = null; ui.code = ''; ui.step = 'auto';
       await afterKeyReady();
@@ -7213,7 +7215,8 @@ const actions = {
     setBusy(T().working);
     await deleteAllFiles(); clearMeta(); wipeLocal(); ui.step = 'auto'; ui.ok = T().deleted;
   }),
-  copy: async () => { try{ await navigator.clipboard.writeText(ui.code); ui.ok = T().recCopied; }catch{} render(); }
+  copy: async () => { try{ await navigator.clipboard.writeText(ui.code); ui.ok = T().recCopied; }catch{} render(); },
+  e2eReset: () => guarded(async () => { if(!confirm(e2eT('resetAsk'))) return; setBusy(T().working); await e2eServerReset(); await e2eEnsure(); await relayPull(); })
 };
 
 // ---------------- экран ----------------
@@ -7262,7 +7265,7 @@ function render(){
       + '<div class="backup-row"><button class="backup-btn" data-act="openForm" data-form="pw">' + esc(t.changePw) + '</button><button class="backup-btn" data-act="openForm" data-form="rec">' + esc(t.newRec) + '</button><button class="backup-btn backup-danger" data-act="remove"' + dis + '>' + esc(t.del) + '</button></div>';
     if(ui.form === 'pw') body += '<h4>' + esc(t.changePw) + '</h4>' + pwField('bk-old', t.oldPw) + pwField('bk-new', t.newPw) + pwField('bk-new2', t.pw2) + '<div class="backup-row"><button class="settings-save" data-act="changePw"' + dis + '>' + esc(t.save) + '</button><button class="backup-btn" data-act="cancelForm">' + esc(t.cancel) + '</button></div>';
     if(ui.form === 'rec') body += '<h4>' + esc(t.newRec) + '</h4><p class="section-note">' + esc(t.newRecHint) + '</p>' + pwField('bk-old', t.oldPw) + '<div class="backup-row"><button class="settings-save" data-act="newRecovery"' + dis + '>' + esc(t.save) + '</button><button class="backup-btn" data-act="cancelForm">' + esc(t.cancel) + '</button></div>';
-    body += '<p class="section-note" id="bk-diag">Долгий доступ к Drive: ключ ' + (drive.rt ? 'ЕСТЬ' : 'НЕТ') + '<br>' + esc((drive.dbg || readMeta().dbg || 'пока нет данных — нажмите «Сохранить сейчас»')) + '</p>'; body += '<p class="section-note">' + esc(t.note) + '</p>';
+    body += e2eStatusHtml(); body += '<p class="section-note" id="bk-diag">Долгий доступ к Drive: ключ ' + (drive.rt ? 'ЕСТЬ' : 'НЕТ') + '<br>' + esc((drive.dbg || readMeta().dbg || 'пока нет данных — нажмите «Сохранить сейчас»')) + '</p>'; body += '<p class="section-note">' + esc(t.note) + '</p>';
     if(RELAY.on) body += '<p class="section-note" id="bk-relay">' + esc(t.relayOn) + ' ' + esc(t.relayUnsaved) + RELAY.dirtyCount + '</p>';
   }
   box.innerHTML = head + body
@@ -7277,7 +7280,7 @@ let RELAY_ONLY = false;
 const SNOOZE_MS = 24 * 3600 * 1000;
 const ob = {el: null, step: 'pw', mode: 'create', pw: '', pw2: '', codeIn: '', err: '', busy: '', openPw: false, openCode: false, useCode: false, saved: false, pending: null, code: ''};
 function snoozeKey(){ return 'mijer_backup_snooze_' + (me() ? me().id : 'none'); }
-function snoozed(){ try{ return Number(localStorage.getItem(snoozeKey()) || 0) > Date.now(); }catch{ return false; } }
+function snoozed(){ if(E2E.cfg.on) return false; try{ return Number(localStorage.getItem(snoozeKey()) || 0) > Date.now(); }catch{ return false; } }
 function obClose(){ if(ob.el){ ob.el.remove(); ob.el = null; } ob.pending = null; ob.code = ''; ob.pw = ob.pw2 = ob.codeIn = ''; render(); }
 function obOpen(mode){
   if(ob.el) return;
@@ -7299,11 +7302,11 @@ function obRender(){
     h = '<h3>' + esc(locked ? t.obLockedTitle : t.obTitle) + '</h3><p class="ob-lead">' + esc(locked ? t.obLockedLead : t.obLead) + '</p>'
       + obWhy('openPw', t.obWhyPw, RELAY_ONLY ? t.obWhyPwRelay : t.obWhyPwText)
       + obField('ob-pw', t.pw, ob.pw) + (locked ? '' : obField('ob-pw2', t.pw2, ob.pw2))
-      + '<div class="backup-row"><button class="settings-save" data-ob="continue"' + dis + '>' + esc(t.obContinue) + '</button><button class="backup-btn" data-ob="later"' + dis + '>' + esc(t.obLater) + '</button></div>';
+      + '<div class="backup-row"><button class="settings-save" data-ob="continue"' + dis + '>' + esc(t.obContinue) + '</button>' + (E2E.cfg.on ? '' : '<button class="backup-btn" data-ob="later"' + dis + '>' + esc(t.obLater) + '</button>') + '</div>';
   }else if(ob.step === 'unlock'){
     h = '<h3>' + esc(t.unlockTitle) + '</h3>'
       + (ob.useCode ? obField('ob-code', t.codeLabel, ob.codeIn, 'text') : obField('ob-pw', t.pw, ob.pw))
-      + '<div class="backup-row"><button class="settings-save" data-ob="unlock"' + dis + '>' + esc(t.unlock) + '</button><button class="backup-btn" data-ob="toggleCode"' + dis + '>' + esc(ob.useCode ? t.usePw : t.useCode) + '</button><button class="backup-btn" data-ob="later"' + dis + '>' + esc(t.obLater) + '</button></div>';
+      + '<div class="backup-row"><button class="settings-save" data-ob="unlock"' + dis + '>' + esc(t.unlock) + '</button><button class="backup-btn" data-ob="toggleCode"' + dis + '>' + esc(ob.useCode ? t.usePw : t.useCode) + '</button>' + (E2E.cfg.on ? '' : '<button class="backup-btn" data-ob="later"' + dis + '>' + esc(t.obLater) + '</button>') + '</div>';
   }else if(ob.step === 'code'){
     h = '<h3>' + esc(t.obCodeTitle) + '</h3>' + driveEmailLine() + '<div class="ob-warn">\u26a0 ' + esc(t.obCodeWarn) + '</div>'
       + obWhy('openCode', t.obWhyCode, t.obWhyCodeText)
@@ -7365,7 +7368,7 @@ const obActions = {
     ob.busy = t.working; obRender();
     await connectDrive(true);
     const files = await driveList(); const kf = files.find(f => f.name === prefix() + 'keyfile.json');
-    await driveWrite(prefix() + 'keyfile.json', JSON.stringify(ob.pending.keyfile), kf && kf.id);
+    await driveWrite(prefix() + 'keyfile.json', JSON.stringify(ob.pending.keyfile), kf && kf.id); try{ await e2eServerReset(); }catch{}
     await obFinish(ob.pending.mkRaw);
   })
 };
@@ -7380,7 +7383,7 @@ function maybePrompt(){
   if(meta.enabled && state.mk) return;
   obOpen(meta.enabled ? 'locked' : 'create');
 }
-function onEnterApp(){ if(!me()) return; loadMk().then(() => { render(); maybePrompt(); return relayInit(); }).catch(e => console.error(e)); }
+function onEnterApp(){ if(!me()) return; loadMk().then(() => { render(); maybePrompt(); return relayInit(); }).then(() => { try{ maybePrompt(); }catch{} }).catch(e => console.error(e)); }
 
 // ================= РЕЖИМ «СЕРВЕР КАК ТРУБА» (клиентская часть) =================
 // Включается на сервере переменной RELAY_MODE=on. Тогда:
@@ -7441,7 +7444,21 @@ async function saveRec(rec){ stamp(rec); await rbatch([['msgs', 'put', rec], ['d
 async function removeRec(id){ await rbatch([['msgs', 'delete', id], ['dirty', 'put', {id, t: 'del', at: Date.now()}]]); RELAY.dirtyCount++; try{ await tombAdd(id); }catch{} }
 
 // ---------- приём сообщений и событий ----------
-async function ingestMessage(m, uid, {sent} = {}){
+// Сообщения приходят с сервера запертыми: здесь открываем их, дальше всё работает как раньше.
+async function ingestMessage(m, uid, opts){
+  if(!E2E.cfg.on || (opts && opts.sent)) return ingestMessagePlain(m, uid, opts);
+  if(await rget('msgs', m.id)) return ingestMessagePlain(m, uid, opts);      // уже есть (например, пришло через Drive)
+  const r = await e2eOpenIncoming(m, uid);
+  if(r === null) return false;                                                // пока открыть нельзя: не подтверждаем, заберём позже
+  if(r.plain){
+    // без шифра принимаем только записи о звонках и старые сообщения (из времени до включения шифрования)
+    if(m.type === 'call' || (E2E.cfg.since && (m.created_at || '') < E2E.cfg.since)) return ingestMessagePlain(m, uid, opts);
+    return false;
+  }
+  if(r.bad) return ingestMessagePlain(Object.assign({}, m, {text: e2eT('lost'), audio_data: null, waveform: null, reply_to: null, forwarded_from: null, type: 'text', e2e_fail: 1}), uid, opts);
+  return ingestMessagePlain(r.rec, uid, opts);
+}
+async function ingestMessagePlain(m, uid, {sent} = {}){
   const rec = {...m}; delete rec.hidden_me;
   rec.kind = m.kind || (m.space_id ? 'sp' : 'dm');
   rec.chat_key = chatKeyOf(rec, uid);
@@ -7561,6 +7578,7 @@ async function flushOutbox(){
 async function relayPull(){
   if(!RELAY.on) return;
   // Сигнал «пришло новое» мог прийти, пока предыдущий забор ещё идёт: запоминаем и повторяем сразу после него.
+  if(!RELAY.pulling && E2E.cfg.on && state.mk && !e2eReady()){ try{ await e2eBoot(); }catch{} }
   if(RELAY.pulling){ RELAY.again = true; return; }
   RELAY.pulling = true;
   try{
@@ -7743,10 +7761,18 @@ async function routeGet(path, uid){
 }
 async function routePost(path, body, uid, input, init){
   if(path === '/api/messages' || path === '/api/space-messages'){
-    const res = await origFetch(input, init);
+    let wire = null, res;
+    if(path === '/api/messages' && E2E.cfg.on){
+      try{ wire = await e2eEncryptOutgoing(body, uid); }
+      catch(e){ return jsonResp({error: String(e && e.message || e)}, 400); }
+      res = await origFetch(input, Object.assign({}, init, {body: JSON.stringify(wire.wire)}));
+    }else{
+      res = await origFetch(input, init);
+    }
     if(res.ok){
       try{
         const m = await res.clone().json();
+        if(wire) Object.assign(m, wire.local);
         if(path === '/api/space-messages'){ const u = me(); m.sender_name = m.sender_name || (u && u.display_name); m.sender_username = m.sender_username || (u && u.username); m.space_id = m.space_id || body.space_id; }
         m.kind = path === '/api/space-messages' ? 'sp' : 'dm';
         await ingestMessage(m, uid, {sent: true});
@@ -7808,7 +7834,11 @@ async function routePost(path, body, uid, input, init){
         const prior = (await rchat(m.chat_key)).filter(x => !x.hidden && x.created_at <= m.created_at).slice(-10);
         const nameOf = async x => x.from_user === uid ? ((me() || {}).display_name || '') : (x.kind === 'sp' ? (x.sender_name || '') : ((await peerInfo(x.from_user)).display_name || ''));
         out.evidence = [];
-        for(const x of prior) out.evidence.push({from: await nameOf(x), text: label(x), at: x.created_at});
+        for(const x of prior){
+          const it = {from: await nameOf(x), text: label(x), at: x.created_at};
+          if(x.sig && x.sig_ts && (x.type || 'text') === 'text'){ it.uid = x.from_user; it.sg = {to: x.to_user, ts: x.sig_ts, ty: 'text', t: String(x.text || ''), s: x.sig}; }
+          out.evidence.push(it);
+        }
         out.target_user_id = m.from_user; out.space_id = m.kind === 'sp' ? m.space_id : undefined;
       }
     }
@@ -7945,6 +7975,218 @@ async function relaySync(){
 }
 document.addEventListener('visibilitychange', () => { if(!document.hidden) relaySync(); });
 
+// ================= СКВОЗНОЕ ШИФРОВАНИЕ ЛИЧНЫХ ЧАТОВ =================
+// Сообщение «запирается» на устройстве отправителя и открывается только на устройстве получателя.
+// У каждого человека своя пара ключей: один для шифрования, второй для подписи. Закрытые ключи на
+// сервере лежат только в запертом виде: замок — главный ключ резервной копии, которого у сервера нет.
+// Серверу достаются лишь «коробки» и открытые ключи. Подпись отправителя нужна для жалоб: так жалобщик
+// не может выдумать слова, которых человек не писал.
+const E2E = {cfg: {on: false, since: ''}, ready: false, uid: null, id: null, self: null, error: '', peers: new Map(), pairs: new Map(), booting: null};
+const E2E_ENC = {name: 'ECDH', namedCurve: 'P-256'};
+const E2E_SIG = {name: 'ECDSA', namedCurve: 'P-256'};
+const E2E_TXT = {
+  ru: {notready: 'Шифрование ещё не готово. Включите резервную копию (Настройки → Резервная копия) и повторите.',
+       nokeys: 'У собеседника ещё не включено шифрование. Попросите его открыть приложение и включить резервную копию.',
+       peerfail: 'Не удалось получить ключ собеседника. Проверьте интернет и повторите.',
+       lost: '🔒 Не удалось расшифровать сообщение', status: 'Шифрование', on: 'включено', off: 'не готово',
+       reset: 'Сбросить шифрование', resetAsk: 'Сбросить ключи шифрования? Старые сообщения на этом аккаунте открыть будет нельзя. Продолжить?',
+       blob: 'Ключ шифрования закрыт другим паролем. Если вы заново создавали резервную копию, нажмите «Сбросить шифрование».'},
+  uz: {notready: 'Shifrlash hali tayyor emas. Zaxira nusxani yoqing (Sozlamalar → Zaxira nusxa) va qayta urinib ko‘ring.',
+       nokeys: 'Suhbatdoshda shifrlash hali yoqilmagan. Undan ilovani ochib, zaxira nusxani yoqishni so‘rang.',
+       peerfail: 'Suhbatdosh kaliti olinmadi. Internetni tekshirib, qayta urinib ko‘ring.',
+       lost: '🔒 Xabarni ochib bo‘lmadi', status: 'Shifrlash', on: 'yoqilgan', off: 'tayyor emas',
+       reset: 'Shifrlashni tiklash', resetAsk: 'Shifrlash kalitlari tiklansinmi? Bu hisobdagi eski xabarlarni ochib bo‘lmaydi. Davom etasizmi?',
+       blob: 'Shifrlash kaliti boshqa parol bilan yopilgan. Zaxira nusxani qayta yaratgan bo‘lsangiz, «Shifrlashni tiklash» tugmasini bosing.'},
+  en: {notready: 'Encryption is not ready yet. Turn on the backup (Settings → Backup) and try again.',
+       nokeys: 'Your contact has not turned on encryption yet. Ask them to open the app and turn on the backup.',
+       peerfail: 'Could not get your contact\u2019s key. Check your connection and try again.',
+       lost: '🔒 Could not decrypt this message', status: 'Encryption', on: 'on', off: 'not ready',
+       reset: 'Reset encryption', resetAsk: 'Reset encryption keys? Old messages on this account will no longer be readable. Continue?',
+       blob: 'The encryption key is locked with a different password. If you created the backup again, tap \u201cReset encryption\u201d.'}
+};
+function e2eT(key){ return (E2E_TXT[document.documentElement.lang] || E2E_TXT.en)[key]; }
+function e2eReady(){ const u = me(); return !!(E2E.ready && E2E.id && u && E2E.uid === u.id); }
+function e2eForget(){ E2E.ready = false; E2E.uid = null; E2E.id = null; E2E.self = null; E2E.error = ''; E2E.peers.clear(); E2E.pairs.clear(); E2E.booting = null; }
+async function e2eHash(bytes){ return Array.from(new Uint8Array(await subtle().digest('SHA-256', bytes))).map(x => x.toString(16).padStart(2, '0')).join(''); }
+function e2eAad(from, to, type, part){ return enc.encode('mijer-msg-v1|' + from + '|' + to + '|' + type + '|' + part); }
+function e2eSigText(from, to, ts, type, hash, text){ return ['mijer-sig-v1', from, to, String(ts), type, hash, text].join('\n'); }
+function e2eSplit(dataUrl){            // data:<тип>;base64,<данные> → {mime, bytes}
+  const s = String(dataUrl), c = s.indexOf(',');
+  if(!s.startsWith('data:') || c < 0 || !/;base64$/.test(s.slice(0, c))) throw new Error('bad-data-url');
+  return {mime: s.slice(5, c).replace(/;base64$/, ''), bytes: fromB64(s.slice(c + 1))};
+}
+
+// ---- свои ключи
+async function e2eGenerate(){
+  const s = subtle();
+  const a = await s.generateKey(E2E_ENC, true, ['deriveBits']);
+  const g = await s.generateKey(E2E_SIG, true, ['sign', 'verify']);
+  return {v: 1,
+    enc: {priv: toB64(await s.exportKey('pkcs8', a.privateKey)), pub: toB64(await s.exportKey('raw', a.publicKey))},
+    sig: {priv: toB64(await s.exportKey('pkcs8', g.privateKey)), pub: toB64(await s.exportKey('raw', g.publicKey))}};
+}
+async function e2eImport(b){
+  const s = subtle();
+  return {encPriv: await s.importKey('pkcs8', fromB64(b.enc.priv), E2E_ENC, false, ['deriveBits']),
+          sigPriv: await s.importKey('pkcs8', fromB64(b.sig.priv), E2E_SIG, false, ['sign']),
+          encPub: b.enc.pub, sigPub: b.sig.pub};
+}
+async function e2eMine(){
+  const res = await origFetch(API_BASE + '/api/keys-blob', {headers: deviceHeaders(), cache: 'no-store'});
+  if(!res.ok) throw new Error('keys-' + res.status);
+  return res.json();
+}
+async function e2eEnsure(){
+  const u = me();
+  if(!E2E.cfg.on || !state.mk || !u) return false;
+  if(e2eReady()) return true;
+  E2E.error = '';
+  for(let attempt = 0; attempt < 2; attempt++){
+    const srv = await e2eMine();
+    let local = null; try{ local = await kvGet('ident'); }catch{}
+    if(srv.enc_pub){
+      let id = null;
+      if(local && local.encPub === srv.enc_pub && local.sigPub === srv.sig_pub) id = local;
+      else{
+        let bundle;
+        try{ bundle = JSON.parse(dec.decode(await open(state.mk, JSON.parse(srv.blob), 'ident'))); }
+        catch{ E2E.error = 'blob'; return false; }
+        id = await e2eImport(bundle);
+        try{ await kvPut('ident', id); }catch{}
+      }
+      E2E.id = id; E2E.uid = u.id; E2E.self = null; E2E.ready = true; return true;
+    }
+    // на сервере ключей ещё нет — создаём и записываем (кто первый, тот и записал)
+    const bundle = await e2eGenerate();
+    const blob = JSON.stringify(await seal(state.mk, enc.encode(JSON.stringify(bundle)), 'ident'));
+    const res = await origFetch(API_BASE + '/api/keys', {method: 'POST', headers: deviceHeaders({'Content-Type': 'application/json'}), body: JSON.stringify({enc_pub: bundle.enc.pub, sig_pub: bundle.sig.pub, blob})});
+    if(res.status === 409) continue;                       // другое устройство успело раньше — заберём его ключи
+    if(!res.ok) throw new Error('keys-register-' + res.status);
+    const id = await e2eImport(bundle);
+    try{ await kvPut('ident', id); }catch{}
+    E2E.id = id; E2E.uid = u.id; E2E.self = null; E2E.ready = true; return true;
+  }
+  return false;
+}
+function e2eBoot(){
+  if(!E2E.cfg.on || !state.mk || e2eReady()) return Promise.resolve(e2eReady());
+  if(!E2E.booting) E2E.booting = e2eEnsure().catch(e => { E2E.error = String(e && e.message || e); return false; }).then(ok => { E2E.booting = null; return ok; });
+  return E2E.booting;
+}
+async function e2eServerReset(){
+  try{ await origFetch(API_BASE + '/api/keys/reset', {method: 'POST', headers: deviceHeaders({'Content-Type': 'application/json'}), body: '{}'}); }catch{}
+  try{ await idb('kv', 'readwrite', st => { st.delete('ident'); }); }catch{}
+  e2eForget();
+}
+
+// ---- ключи собеседника и общий секрет пары
+async function e2ePeer(id){
+  const hit = E2E.peers.get(id);
+  if(hit && Date.now() - hit.at < 120000) return hit;
+  const res = await origFetch(API_BASE + '/api/keys/' + encodeURIComponent(id), {cache: 'no-store'});
+  if(!res.ok) throw new Error('peer-keys-' + res.status);
+  const k = await res.json();
+  if(!k.enc_pub || !k.sig_pub){ const e = new Error('peer-no-keys'); e.code = 'nokeys'; throw e; }
+  const entry = {enc: k.enc_pub, sig: k.sig_pub, sigKey: await subtle().importKey('raw', fromB64(k.sig_pub), E2E_SIG, false, ['verify']), at: Date.now()};
+  E2E.peers.set(id, entry);
+  return entry;
+}
+async function e2eKeysOf(id){
+  const u = me();
+  if(E2E.id && u && id === u.id){
+    if(!E2E.self) E2E.self = {enc: E2E.id.encPub, sig: E2E.id.sigPub, sigKey: await subtle().importKey('raw', fromB64(E2E.id.sigPub), E2E_SIG, false, ['verify']), at: Infinity};
+    return E2E.self;
+  }
+  return e2ePeer(id);
+}
+async function e2ePair(id){
+  const k = await e2eKeysOf(id);
+  const hit = E2E.pairs.get(id);
+  if(hit && hit.enc === k.enc) return hit.base;
+  const pub = await subtle().importKey('raw', fromB64(k.enc), E2E_ENC, false, []);
+  const bits = await subtle().deriveBits({name: 'ECDH', public: pub}, E2E.id.encPriv, 256);
+  const base = await subtle().importKey('raw', bits, 'HKDF', false, ['deriveKey']);
+  E2E.pairs.set(id, {enc: k.enc, base});
+  return base;
+}
+function e2eMsgKey(base, salt, peerId){
+  const mine = me().id;
+  return subtle().deriveKey({name: 'HKDF', hash: 'SHA-256', salt, info: enc.encode('mijer-e2e-v1|' + [mine, peerId].sort().join('|'))}, base, {name: 'AES-GCM', length: 256}, false, ['encrypt', 'decrypt']);
+}
+
+// ---- отправка: запираем и подписываем
+async function e2eEncryptOutgoing(body, uid){
+  if(!e2eReady()) throw new Error(E2E.error === 'blob' ? e2eT('blob') : e2eT('notready'));
+  const to = String(body.to_user || '').trim();
+  const type = String(body.type || 'text').trim() || 'text';
+  let base;
+  try{ base = await e2ePair(to); }
+  catch(e){ throw new Error(e && e.code === 'nokeys' ? e2eT('nokeys') : e2eT('peerfail')); }
+  const text = String(body.text || '');
+  const ts = Date.now();
+  let bytes = null, mime = null, hash = '';
+  if(body.audio_data){ const p = e2eSplit(body.audio_data); bytes = p.bytes; mime = p.mime; hash = await e2eHash(bytes); }
+  const sig = toB64(await subtle().sign({name: 'ECDSA', hash: 'SHA-256'}, E2E.id.sigPriv, enc.encode(e2eSigText(uid, to, ts, type, hash, text))));
+  const meta = {t: text, w: body.waveform || null, r: body.reply_to || null, f: body.forwarded_from || null, ts, g: sig};
+  if(mime) meta.mm = mime;
+  const salt = rand(16), iv = rand(12), key = await e2eMsgKey(base, salt, to);
+  const ct = await subtle().encrypt({name: 'AES-GCM', iv, additionalData: e2eAad(uid, to, type, 'm')}, key, enc.encode(JSON.stringify(meta)));
+  let data = null;
+  if(bytes){
+    const iv2 = rand(12);
+    const ct2 = new Uint8Array(await subtle().encrypt({name: 'AES-GCM', iv: iv2, additionalData: e2eAad(uid, to, type, 'd')}, key, bytes));
+    const joined = new Uint8Array(12 + ct2.length); joined.set(iv2, 0); joined.set(ct2, 12);
+    data = 'e2e1:' + toB64(joined);
+  }
+  return {
+    wire: {from_user: uid, to_user: to, type, text: JSON.stringify({e2e: 1, s: toB64(salt), i: toB64(iv), c: toB64(ct)}), audio_data: data},
+    local: {text, audio_data: body.audio_data || null, waveform: body.waveform || null, reply_to: body.reply_to || null,
+            forwarded_from: body.forwarded_from || null, e2e: 1, sig, sig_ts: ts, sig_ok: true}
+  };
+}
+
+// ---- получение: открываем и проверяем подпись
+// Ответ: {plain:true} — сообщение не зашифровано; null — сейчас открыть нельзя (попробуем позже); {bad:true} — не открывается совсем.
+async function e2eOpenIncoming(m, uid){
+  let env = null;
+  try{ env = JSON.parse(m.text); }catch{}
+  if(!env || env.e2e !== 1) return {plain: true};
+  if(!e2eReady()) return null;
+  const from = m.from_user, to = m.to_user, type = m.type || 'text', peer = from === uid ? to : from;
+  let base;
+  try{ base = await e2ePair(peer); }
+  catch(e){ return (e && e.code === 'nokeys') ? {bad: true} : null; }
+  try{
+    const key = await e2eMsgKey(base, fromB64(env.s), peer);
+    const meta = JSON.parse(dec.decode(await subtle().decrypt({name: 'AES-GCM', iv: fromB64(env.i), additionalData: e2eAad(from, to, type, 'm')}, key, fromB64(env.c))));
+    let data = null, hash = '';
+    if(typeof m.audio_data === 'string' && m.audio_data.startsWith('e2e1:')){
+      const joined = fromB64(m.audio_data.slice(5));
+      const raw = new Uint8Array(await subtle().decrypt({name: 'AES-GCM', iv: joined.subarray(0, 12), additionalData: e2eAad(from, to, type, 'd')}, key, joined.subarray(12)));
+      hash = await e2eHash(raw);
+      data = 'data:' + (meta.mm || 'application/octet-stream') + ';base64,' + toB64(raw);
+    }
+    let ok = false;
+    try{
+      const k = await e2eKeysOf(from);
+      ok = await subtle().verify({name: 'ECDSA', hash: 'SHA-256'}, k.sigKey, fromB64(meta.g), enc.encode(e2eSigText(from, to, meta.ts, type, hash, String(meta.t || ''))));
+    }catch{}
+    return {rec: Object.assign({}, m, {text: String(meta.t || ''), audio_data: data, waveform: meta.w || null, reply_to: meta.r || null,
+            forwarded_from: meta.f || null, e2e: 1, sig: meta.g, sig_ts: meta.ts, sig_ok: ok})};
+  }catch(e){
+    E2E.peers.delete(peer); E2E.pairs.delete(peer);       // вдруг у собеседника обновились ключи
+    return {bad: true};
+  }
+}
+function e2eStatusHtml(){
+  if(!E2E.cfg.on) return '';
+  const ok = e2eReady();
+  let h = '<p class="section-note" id="bk-e2e">\uD83D\uDD12 ' + esc(e2eT('status')) + ': ' + esc(ok ? e2eT('on') : e2eT('off'))
+    + (!ok && E2E.error ? ' (' + esc(E2E.error === 'blob' ? e2eT('blob') : E2E.error) + ')' : '') + '</p>';
+  if(!ok && E2E.error === 'blob') h += '<div class="backup-row"><button class="backup-btn backup-danger" data-act="e2eReset">' + esc(e2eT('reset')) + '</button></div>';
+  return h;
+}
+
 // ---------- запуск / остановка ----------
 let relayPrevSync = null;
 async function relayInit(){
@@ -7952,7 +8194,7 @@ async function relayInit(){
   RELAY.starting = true;
   try{
     let cfg; try{ cfg = await (await origFetch(API_BASE + '/api/config', {cache: 'no-store'})).json(); }catch{ return; }
-    RELAY.cfg = !!cfg.relay_mode; RELAY_ONLY = RELAY.cfg; render();
+    RELAY.cfg = !!cfg.relay_mode; RELAY_ONLY = RELAY.cfg; E2E.cfg = {on: !!cfg.e2ee, since: String(cfg.e2ee_since || '')}; render();
     if(!RELAY.cfg) return;
     if(!getDevice()){ forceLogout(T().relogin); return; } // старая сессия без токена устройства
     if(!cryptoOk()) return;
@@ -7962,6 +8204,7 @@ async function relayInit(){
     RELAY.restoredAt = await kvGet2('restoredAt');
     RELAY.dirtyCount = (await rall('dirty')).length;
     RELAY.on = true;
+    try{ await e2eBoot(); }catch{}
     await relayPull();
     notifyApp();
     if(!RELAY.pollTimer) RELAY.pollTimer = setInterval(() => relayPull(), POLL_MS); if(!RELAY.syncTimer) RELAY.syncTimer = setInterval(() => relaySync(), 90000); relaySync();
@@ -7994,7 +8237,7 @@ async function relayResend(chat, m){
 
 async function afterKeyReady(){
   if(!RELAY.cfg) return;
-  try{ await relayInit(); if(RELAY.on){ await relayRestore(); await relayPull(); scheduleFlush(); } }catch(e){ console.error(e); }
+  try{ await relayInit(); if(RELAY.on){ try{ await e2eBoot(); }catch{} await relayRestore(); await relayPull(); scheduleFlush(); } }catch(e){ console.error(e); }
 }
 
 // ---------------- запуск ----------------
