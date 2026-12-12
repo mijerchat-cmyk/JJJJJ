@@ -2010,8 +2010,10 @@ input[type=checkbox]{accent-color:var(--accent,#3b7ddd);width:18px;height:18px;}
           <button type="button" id="attach-btn" class="icon-btn" aria-label="Прикрепить фото или файл">📎</button>
           <input type="file" id="attach-photo-input" accept="image/*" hidden>
           <input type="file" id="attach-file-input" hidden>
+          <input type="file" id="attach-video-input" accept="video/*" hidden>
           <div class="attach-menu" id="attach-menu" hidden>
             <button type="button" class="at-tile" data-attach="photo"><span class="at-ico">🖼</span>Фото</button>
+            <button type="button" class="at-tile" data-attach="video"><span class="at-ico">🎬</span>Видео</button>
             <button type="button" class="at-tile" data-attach="file"><span class="at-ico">📄</span>Файл</button>
           </div>
           <p class="auth-error attach-error" id="attach-error" hidden></p>
@@ -4656,7 +4658,56 @@ function ImageMessage(m){
   return bubble;
 }
 
+const VIDEO_MAX_BYTES = 50 * 1024 * 1024;
+const VIDEO_MIMES = {mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm', mkv: 'video/x-matroska', '3gp': 'video/3gpp', avi: 'video/x-msvideo'};
+function videoMime(file){
+  const t = String(file.type || '');
+  if(t.startsWith('video/')) return t;
+  return VIDEO_MIMES[fileExt(file.name)] || null;
+}
+
+// Видео из сообщения превращаем в ссылку на файл в памяти только когда человек нажал «играть».
+const clipUrls = new Map();
+async function clipBlobUrl(m){
+  if(clipUrls.has(m.id)) return clipUrls.get(m.id);
+  const blob = await (await fetch(m.audio_data)).blob();
+  const url = URL.createObjectURL(blob);
+  clipUrls.set(m.id, url);
+  return url;
+}
+function ClipMessage(m){
+  const bubble = document.createElement('div');
+  bubble.className = 'msg ' + (m.out ? 'out' : 'in') + ' clip-message';
+  const card = document.createElement('div'); card.className = 'clip-card';
+  const play = document.createElement('div'); play.className = 'clip-play'; play.textContent = '\u25B6';
+  const info = document.createElement('div'); info.className = 'clip-info';
+  info.textContent = (m.text || 'video') + ' \u00B7 ' + formatFileSize(dataUrlByteSize(m.audio_data));
+  card.append(play, info);
+  card.addEventListener('click', async () => {
+    play.textContent = '\u2026';
+    try{
+      const v = document.createElement('video');
+      v.className = 'clip-video'; v.controls = true; v.playsInline = true; v.src = await clipBlobUrl(m);
+      card.replaceWith(v);
+      v.play().catch(() => {});
+    }catch{ play.textContent = '\u26A0'; }
+  });
+  const actions = document.createElement('div'); actions.className = 'clip-actions';
+  const dl = document.createElement('button'); dl.type = 'button'; dl.className = 'clip-dl'; dl.textContent = '\u2B07 \u0421\u043A\u0430\u0447\u0430\u0442\u044C';
+  dl.addEventListener('click', async () => {
+    try{
+      const a = document.createElement('a');
+      a.href = await clipBlobUrl(m); a.download = m.text || 'video.mp4';
+      document.body.appendChild(a); a.click(); a.remove();
+    }catch{}
+  });
+  actions.appendChild(dl);
+  bubble.append(card, actions);
+  return bubble;
+}
+
 function FileMessage(m){
+  if(/^data:video\//i.test(m.audio_data || '')) return ClipMessage(m);
   const bubble = document.createElement('div');
   bubble.className = 'msg ' + (m.out ? 'out' : 'in') + ' file-message';
   const link = document.createElement('a');
@@ -5470,6 +5521,11 @@ async function sendAttachment(kind, file){
     if(!String(file.type).startsWith('image/')){ showAttachError('Выберите изображение'); return; }
     blob = await prepareImage(file);
     if(blob.size > PHOTO_MAX_BYTES){ showAttachError('Фото слишком большое (максимум 6 МБ)'); return; }
+  }else if(kind === 'video'){
+    const vm = videoMime(file);
+    if(!vm){ showAttachError('Выберите видео'); return; }
+    if(file.size > VIDEO_MAX_BYTES){ showAttachError('Видео слишком большое (максимум 50 МБ)'); return; }
+    blob = new Blob([file], {type: vm}); kind = 'file';   // на сервер видео едет как файл с типом video/...
   }else if(blob.size > FILE_MAX_BYTES){ showAttachError('Файл слишком большой (максимум 8 МБ)'); return; }
 
   const pending = document.createElement('div');
@@ -5498,16 +5554,22 @@ async function sendAttachment(kind, file){
 }
 
 attachBtn.addEventListener('click', event => { event.stopPropagation(); if(attachBtn.disabled) return; attachMenu.hidden = !attachMenu.hidden; });
-attachMenu.querySelectorAll('[data-attach]').forEach(option => option.addEventListener('click', () => { attachMenu.hidden = true; (option.dataset.attach === 'photo' ? attachPhotoInput : attachFileInput).click(); }));
+attachMenu.querySelectorAll('[data-attach]').forEach(option => option.addEventListener('click', () => { attachMenu.hidden = true; ({photo: attachPhotoInput, video: document.getElementById('attach-video-input')}[option.dataset.attach] || attachFileInput).click(); }));
 document.addEventListener('click', event => { if(!attachMenu.hidden && !event.target.closest('#attach-menu')) attachMenu.hidden = true; });
 
 function confirmSend(kind, file){
   const back = document.createElement('div'); back.className = 'sp-backdrop';
   const card = document.createElement('div'); card.className = 'sp-card';
-  const title = document.createElement('h3'); title.className = 'sp-title'; title.textContent = kind === 'photo' ? 'Отправить фото?' : 'Отправить файл?';
+  const title = document.createElement('h3'); title.className = 'sp-title'; title.textContent = kind === 'photo' ? 'Отправить фото?' : (kind === 'video' ? 'Отправить видео?' : 'Отправить файл?');
   card.appendChild(title);
   let url = null;
   if(kind === 'photo' && String(file.type).startsWith('image/')){ url = URL.createObjectURL(file); const img = document.createElement('img'); img.className = 'sp-image'; img.src = url; card.appendChild(img); }
+  else if(kind === 'video'){
+    url = URL.createObjectURL(file);
+    const v = document.createElement('video'); v.className = 'sp-image'; v.src = url; v.controls = true; v.playsInline = true; v.preload = 'metadata';
+    card.appendChild(v);
+    card.appendChild(fileCard(file.name || 'video', formatFileSize(file.size)));
+  }
   else{ card.appendChild(fileCard(file.name || 'file', formatFileSize(file.size))); }
   const actions = document.createElement('div'); actions.className = 'sp-actions';
   const cancel = document.createElement('button'); cancel.type = 'button'; cancel.textContent = 'Отмена';
@@ -5519,11 +5581,12 @@ function confirmSend(kind, file){
 }
 attachPhotoInput.addEventListener('change', () => { const file = attachPhotoInput.files?.[0]; attachPhotoInput.value = ''; if(file) confirmSend('photo', file); });
 attachFileInput.addEventListener('change', () => { const file = attachFileInput.files?.[0]; attachFileInput.value = ''; if(file) confirmSend('file', file); });
+document.getElementById('attach-video-input').addEventListener('change', event => { const file = event.target.files?.[0]; event.target.value = ''; if(file) confirmSend('video', file); });
 
 // ==========================================================
 // Статус «в сети»
 // ==========================================================
-const CLIENT_VERSION = 'v20-fix1';
+const CLIENT_VERSION = 'v21-video';
 async function presencePing(extra){
   const me = getCurrentUser(); if(!me) return null;
   try{
@@ -6606,6 +6669,17 @@ async function initGoogleSignIn(){
 .msg.image-message:has(.media-pending){width:auto;}
 .msg.image-message img{display:block;width:100%;height:auto;min-width:0;min-height:0;max-width:100%;max-height:360px;object-fit:cover;}
 </style>
+<style id="video-css">
+.attach-menu button.at-tile{width:84px;}
+.at-tile[data-attach="video"] .at-ico{background:color-mix(in srgb,var(--accent) 75%,#d9534f);}
+.msg.clip-message{padding:4px;width:280px;max-width:80%;}
+.clip-card{position:relative;aspect-ratio:16/10;border-radius:14px;background:#0b0d12;display:grid;place-items:center;cursor:pointer;overflow:hidden;}
+.clip-play{width:56px;height:56px;border-radius:50%;background:rgba(255,255,255,.2);display:grid;place-items:center;font-size:22px;color:#fff;}
+.clip-info{position:absolute;left:10px;right:10px;bottom:8px;font-size:11px;color:#fff;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.clip-video{display:block;width:100%;max-height:420px;border-radius:14px;background:#000;}
+.clip-actions{display:flex;justify-content:flex-end;padding:4px 4px 0;}
+.clip-dl{border:0;background:transparent;color:inherit;font:inherit;font-size:12px;opacity:.8;cursor:pointer;}
+</style>
 <style id="no-groups">[data-space-kind="group"],.chat-tab[data-filter="groups"]{display:none!important}</style>
 <style id="v6-fixed-css">
 /* Фронтальная камера — зеркалим. Основная (задняя) камера — НЕ зеркалим. */
@@ -7031,6 +7105,25 @@ async function driveList(){
   return files.filter(f => f.name.startsWith(p));
 }
 async function driveWrite(name, text, existingId){
+  if(text.length > 4 * 1024 * 1024){
+    try{ return await driveWriteBig(name, text, existingId); }
+    catch(e){ if(e instanceof DriveError && String(e.message) === 'auth') throw e; /* иначе пробуем обычной загрузкой */ }
+  }
+  return driveWriteSmall(name, text, existingId);
+}
+// Большие файлы (видео): сначала открываем сессию загрузки, потом отправляем всё одним куском.
+async function driveWriteBig(name, text, existingId){
+  const meta = existingId ? {name} : {name, parents: ['appDataFolder']};
+  const url = existingId ? 'https://www.googleapis.com/upload/drive/v3/files/' + encodeURIComponent(existingId) + '?uploadType=resumable&fields=id,name'
+                         : 'https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,name';
+  const start = await driveFetch(url, {method: existingId ? 'PATCH' : 'POST', headers: {'Content-Type': 'application/json; charset=UTF-8', 'X-Upload-Content-Type': 'text/plain'}, body: JSON.stringify(meta)});
+  const loc = start.headers.get('Location');
+  if(!loc) throw new DriveError('no-upload-url');
+  const res = await fetch(loc, {method: 'PUT', headers: {'Content-Type': 'text/plain'}, body: text});
+  if(!res.ok) throw new DriveError('http-' + res.status);
+  return res.json();
+}
+async function driveWriteSmall(name, text, existingId){
   const b = 'mijer' + toB64(rand(9)).replace(/[^A-Za-z0-9]/g, 'x');
   const meta = existingId ? {name} : {name, parents: ['appDataFolder']};
   const body = '--' + b + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' + JSON.stringify(meta) + '\r\n--' + b + '\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n' + text + '\r\n--' + b + '--';
@@ -7676,9 +7769,13 @@ async function relayFlush(){
     const pendSnap = await rall('pending');
     const dirty = await rall('dirty');
     const deltas = (await kvGet2('deltas')) || [];
-    for(let i = 0; i < dirty.length; i += DELTA_MAX_RECORDS){
-      const part = dirty.slice(i, i + DELTA_MAX_RECORDS), msgs = [], dels = [];
-      for(const d of part){ const r = d.t === 'msg' ? await rget('msgs', d.id) : null; if(r) msgs.push(r); else dels.push(d.id); }
+    for(let i = 0; i < dirty.length; ){
+      const part = [], msgs = [], dels = []; let bytes = 0;
+      while(i < dirty.length && part.length < DELTA_MAX_RECORDS && (bytes < 12e6 || !part.length)){
+        const d = dirty[i++]; part.push(d);
+        const r = d.t === 'msg' ? await rget('msgs', d.id) : null;
+        if(r){ msgs.push(r); bytes += (r.audio_data ? r.audio_data.length : 0) + 500; } else dels.push(d.id);
+      }
       const name = deltaName();
       await driveWrite(name, await encryptJSON(state.mk, {v: 1, t: nowIso(), msgs, dels}, name));
       deltas.push(name);

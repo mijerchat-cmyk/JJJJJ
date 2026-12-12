@@ -3750,6 +3750,7 @@ async function loadDevices(){
   document.getElementById('device-list').innerHTML = html;
 }
 async function loadSpaces(){
+  return;   // группы убраны из продукта
   const user = getCurrentUser(); if(!user) return;
   const res = await fetch(`${API_BASE}/api/spaces/${encodeURIComponent(user.id)}`);
   if(!res.ok) return;
@@ -4036,7 +4037,7 @@ async function runSearch(query){
   try{
     const [userRes, spaceRes] = await Promise.all([
       fetch(`${API_BASE}/api/users/search/${encodeURIComponent(query)}`),
-      fetch(`${API_BASE}/api/spaces/search/${encodeURIComponent(query)}`)
+      Promise.resolve({ok: false})
     ]);
 
     const me = getCurrentUser();
@@ -4648,7 +4649,8 @@ function ImageMessage(m){
   const bubble = document.createElement('div');
   bubble.className = 'msg ' + (m.out ? 'out' : 'in') + ' image-message';
   const img = document.createElement('img');
-  img.src = m.audio_data; img.alt = m.text || 'photo'; img.loading = 'lazy';
+  img.src = m.audio_data; img.alt = m.text || 'photo';
+  img.addEventListener('load', () => { if(convMessages.scrollHeight - convMessages.scrollTop - convMessages.clientHeight < 700) convMessages.scrollTop = convMessages.scrollHeight; });
   img.addEventListener('click', () => openLightbox(m.audio_data, m.text));
   bubble.appendChild(img);
   return bubble;
@@ -5521,7 +5523,7 @@ attachFileInput.addEventListener('change', () => { const file = attachFileInput.
 // ==========================================================
 // Статус «в сети»
 // ==========================================================
-const CLIENT_VERSION = 'v19-e2ee';
+const CLIENT_VERSION = 'v20-fix1';
 async function presencePing(extra){
   const me = getCurrentUser(); if(!me) return null;
   try{
@@ -6598,6 +6600,12 @@ async function initGoogleSignIn(){
 
 </script>
 
+<style id="fix1">
+/* Фото в чате: у пузыря чёткая ширина, чтобы картинка не сжималась в маленькое */
+.msg.image-message{width:290px;max-width:76%;padding:3px;}
+.msg.image-message:has(.media-pending){width:auto;}
+.msg.image-message img{display:block;width:100%;height:auto;min-width:0;min-height:0;max-width:100%;max-height:360px;object-fit:cover;}
+</style>
 <style id="no-groups">[data-space-kind="group"],.chat-tab[data-filter="groups"]{display:none!important}</style>
 <style id="v6-fixed-css">
 /* Фронтальная камера — зеркалим. Основная (задняя) камера — НЕ зеркалим. */
@@ -7042,12 +7050,28 @@ async function collectChats(userId){
     const msgs = await getJSON('/api/messages?user_a=' + encodeURIComponent(userId) + '&user_b=' + encodeURIComponent(c.id) + '&viewer=' + encodeURIComponent(userId));
     if(msgs.length) out.push({kind:'dm', id:c.id, title:c.id === userId ? 'Saved' : (c.display_name || c.username || ''), messages: msgs});
   }
-  const spaces = await getJSON('/api/spaces/' + encodeURIComponent(userId));
+  let spaces = []; try{ spaces = await getJSON('/api/spaces/' + encodeURIComponent(userId)); }catch{}   // группы убраны
   for(const s of spaces){
     const msgs = await getJSON('/api/space-messages/' + encodeURIComponent(s.id) + '?viewer=' + encodeURIComponent(userId));
     if(msgs.length) out.push({kind:'sp', id:s.id, title:s.name || '', messages: msgs});
   }
   return out;
+}
+// Подмешивает в список то, что уже лежит в файле чата в Drive (чтобы не затереть историю меньшим набором).
+async function mergeWithDrive(local, fileId, fname){
+  let old = null;
+  try{ old = await decryptJSON(state.mk, await driveRead(fileId), fname); }
+  catch(e){ if(e instanceof DriveError) throw e; return local; }
+  const have = new Set(local.map(m => m.id));
+  const tomb = new Set((await kvGet2('tomb')) || []);
+  const extra = [];
+  for(const m of (old && old.messages) || []){
+    if(!m || !m.id || have.has(m.id) || tomb.has(m.id)) continue;
+    if(RELAY.db && await rget('msgs', m.id)) continue;   // есть на устройстве (в т.ч. удалённое у себя) — локальное главнее
+    extra.push(m);
+  }
+  if(!extra.length) return local;
+  return local.concat(extra).sort((a, b) => (a.created_at || '') < (b.created_at || '') ? -1 : ((a.created_at || '') > (b.created_at || '') ? 1 : 0));
 }
 let running = null;
 function runBackup(opts){
@@ -7056,6 +7080,7 @@ function runBackup(opts){
   running = (async () => {
     const u = me(); if(!u || !state.mk) throw new Error('locked');
     await connectDrive(!o.auto);
+    if(RELAY.on && !RELAY.restoredAt) await relayRestore();   // на устройстве без истории сначала восстановление
     const pre = prefix();
     const files = await driveList(); const byName = new Map(files.map(f => [f.name, f.id]));
     let manifest = {v: FORMAT, chats: {}};
@@ -7065,18 +7090,22 @@ function runBackup(opts){
     let total = 0, uploaded = 0; const now = new Date().toISOString();
     for(const it of items){
       const key = it.kind + ':' + it.id, fname = pre + 'chat_' + it.kind + '_' + it.id + '.enc';
-      const hash = await sha256hex(JSON.stringify(it.messages)); total += it.messages.length;
+      const lhash = await sha256hex(JSON.stringify(it.messages));
       const prev = manifest.chats[key];
-      if(!(prev && prev.hash === hash && byName.has(fname))){
-        const text = await encryptJSON(state.mk, {kind: it.kind, id: it.id, title: it.title, messages: it.messages}, fname);
+      if(!(prev && prev.lh === lhash && byName.has(fname))){
+        let msgs = it.messages;
+        if(RELAY.on && byName.has(fname)) msgs = await mergeWithDrive(msgs, byName.get(fname), fname);
+        const hash = await sha256hex(JSON.stringify(msgs));
+        const text = await encryptJSON(state.mk, {kind: it.kind, id: it.id, title: it.title, messages: msgs}, fname);
         const r = await driveWrite(fname, text, byName.get(fname)); byName.set(fname, r.id); uploaded++;
+        manifest.chats[key] = {file: fname, hash, lh: lhash, count: msgs.length, title: it.title, kind: it.kind, id: it.id, updated: now};
       }
-      manifest.chats[key] = {file: fname, hash, count: it.messages.length, title: it.title, kind: it.kind, id: it.id, updated: now};
       if(o.onProgress) o.onProgress(key);
     }
+    total = Object.values(manifest.chats).reduce((n, c) => n + (c.count || 0), 0);
     manifest.updated = now;
     await driveWrite(mname, await encryptJSON(state.mk, manifest, mname), mid);
-    writeMeta({last: now, chats: items.length, msgs: total}); if(RELAY.on){ try{ const hh = (await kvGet2('chatHashes')) || {}; for(const it of items){ const k = it.kind + ':' + it.id; if(manifest.chats[k]) hh[k] = manifest.chats[k].hash; } await kvSet2('chatHashes', hh); }catch{} }
+    writeMeta({last: now, chats: Object.keys(manifest.chats).length, msgs: total}); if(RELAY.on){ try{ const hh = (await kvGet2('chatHashes')) || {}; for(const it of items){ const k = it.kind + ':' + it.id; if(manifest.chats[k]) hh[k] = manifest.chats[k].hash; } await kvSet2('chatHashes', hh); }catch{} }
     return {chats: items.length, messages: total, uploaded};
   })().finally(() => { running = null; });
   return running;
@@ -7086,19 +7115,31 @@ async function verifyBackup(){
   if(!state.mk) throw new Error('locked');
   await connectDrive(true);
   const pre = prefix(); const files = await driveList(); const byName = new Map(files.map(f => [f.name, f.id]));
-  const mname = pre + 'manifest.enc'; if(!byName.has(mname)) throw new Error('no-backup');
-  let manifest;
-  try{ manifest = await decryptJSON(state.mk, await driveRead(byName.get(mname)), mname); }catch(e){ if(e instanceof DriveError) throw e; throw new Error('corrupt'); }
-  let chats = 0, msgs = 0;
-  for(const [key, info] of Object.entries(manifest.chats || {})){
-    const id = byName.get(info.file); if(!id) throw new Error('corrupt');
-    let data;
-    try{ data = await decryptJSON(state.mk, await driveRead(id), info.file); }catch(e){ if(e instanceof DriveError) throw e; throw new Error('corrupt'); }
-    if(await sha256hex(JSON.stringify(data.messages)) !== info.hash) throw new Error('corrupt');
-    await histPut(key, {kind: data.kind, id: data.id, title: data.title, messages: data.messages, restoredAt: new Date().toISOString()});
-    chats++; msgs += data.messages.length;
+  const mname = pre + 'manifest.enc';
+  const deltaNames = files.map(f => f.name).filter(n => n.startsWith(pre + 'd_')).sort();
+  if(!byName.has(mname) && !deltaNames.length) throw new Error('no-backup');
+  const ids = new Set(), chatKeys = new Set();
+  if(byName.has(mname)){
+    let manifest;
+    try{ manifest = await decryptJSON(state.mk, await driveRead(byName.get(mname)), mname); }catch(e){ if(e instanceof DriveError) throw e; throw new Error('corrupt'); }
+    for(const [key, info] of Object.entries(manifest.chats || {})){
+      const id = byName.get(info.file); if(!id) throw new Error('corrupt');
+      let data;
+      try{ data = await decryptJSON(state.mk, await driveRead(id), info.file); }catch(e){ if(e instanceof DriveError) throw e; throw new Error('corrupt'); }
+      if(await sha256hex(JSON.stringify(data.messages)) !== info.hash) throw new Error('corrupt');
+      await histPut(key, {kind: data.kind, id: data.id, title: data.title, messages: data.messages, restoredAt: new Date().toISOString()});
+      chatKeys.add(key);
+      for(const m of data.messages || []) ids.add(m.id);
+    }
   }
-  return {chats, messages: msgs};
+  // маленькие файлы d_... — в них лежит всё новое, что ещё не склеено в обычную копию
+  for(const n of deltaNames){
+    let d;
+    try{ d = await decryptJSON(state.mk, await driveRead(byName.get(n)), n); }catch(e){ if(e instanceof DriveError) throw e; throw new Error('corrupt'); }
+    for(const rec of d.msgs || []){ if(rec && rec.id){ ids.add(rec.id); if(rec.chat_key) chatKeys.add(rec.chat_key); } }
+    for(const id of d.dels || []) ids.delete(id);
+  }
+  return {chats: chatKeys.size, messages: ids.size};
 }
 async function deleteAllFiles(){
   await connectDrive(true);
@@ -7119,6 +7160,7 @@ async function deleteForAccount(){
 // ---------------- действия пользователя ----------------
 function explain(e){
   const t = T(), m = String(e && e.message || e); if(m.indexOf('wrong-account') === 0) return m.slice(14) || (t.err + m);
+  if(m === 'no-backup') return ({ru: 'В Drive нет резервной копии', uz: 'Drive\u02bbda zaxira nusxa yo\u02bbq', en: 'No backup found in Drive'})[document.documentElement.lang] || 'No backup found in Drive';
   if(m === 'bad-password') return t.wrongPw;
   if(m === 'bad-code') return t.wrongCode;
   if(m === 'auth') return t.expired;
@@ -7266,7 +7308,7 @@ function render(){
     if(ui.form === 'pw') body += '<h4>' + esc(t.changePw) + '</h4>' + pwField('bk-old', t.oldPw) + pwField('bk-new', t.newPw) + pwField('bk-new2', t.pw2) + '<div class="backup-row"><button class="settings-save" data-act="changePw"' + dis + '>' + esc(t.save) + '</button><button class="backup-btn" data-act="cancelForm">' + esc(t.cancel) + '</button></div>';
     if(ui.form === 'rec') body += '<h4>' + esc(t.newRec) + '</h4><p class="section-note">' + esc(t.newRecHint) + '</p>' + pwField('bk-old', t.oldPw) + '<div class="backup-row"><button class="settings-save" data-act="newRecovery"' + dis + '>' + esc(t.save) + '</button><button class="backup-btn" data-act="cancelForm">' + esc(t.cancel) + '</button></div>';
     body += e2eStatusHtml(); body += '<p class="section-note" id="bk-diag">Долгий доступ к Drive: ключ ' + (drive.rt ? 'ЕСТЬ' : 'НЕТ') + '<br>' + esc((drive.dbg || readMeta().dbg || 'пока нет данных — нажмите «Сохранить сейчас»')) + '</p>'; body += '<p class="section-note">' + esc(t.note) + '</p>';
-    if(RELAY.on) body += '<p class="section-note" id="bk-relay">' + esc(t.relayOn) + ' ' + esc(t.relayUnsaved) + RELAY.dirtyCount + '</p>';
+    if(RELAY.on) body += '<p class="' + (RELAY.dirtyCount > 0 ? 'backup-err' : 'section-note') + '" id="bk-relay">' + esc(t.relayOn) + ' ' + esc(t.relayUnsaved) + RELAY.dirtyCount + '</p>';
   }
   box.innerHTML = head + body
     + (ui.busy ? '<p class="section-note">' + esc(ui.busy) + '\u2026</p>' : '')
