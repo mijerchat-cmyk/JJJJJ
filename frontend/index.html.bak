@@ -1916,12 +1916,6 @@ input[type=checkbox]{accent-color:var(--accent,#3b7ddd);width:18px;height:18px;}
 
       <div class="chat-list-wrap">
         <div class="chat-list-label">Чаты</div>
-        <div class="chat-tabs" id="chat-tabs" role="tablist">
-          <button class="chat-tab active" data-filter="all" type="button">Все</button>
-          <button class="chat-tab" data-filter="personal" type="button">Личные</button>
-          <button class="chat-tab" data-filter="groups" type="button">Группы</button>
-          <button class="chat-tab" data-filter="channels" type="button" hidden>Каналы</button>
-        </div>
         <div id="chat-list" class="chat-list">
           <!-- пустое состояние -->
           <div class="empty-state">
@@ -2003,7 +1997,7 @@ input[type=checkbox]{accent-color:var(--accent,#3b7ddd);width:18px;height:18px;}
       <button class="recording-send-btn" id="recording-send-btn" type="button" aria-label="Отправить запись">➤</button>
     </div>
   </div>
-  <div class="recording-hint" id="recording-hint">Свайп влево — отмена · вверх — зафиксировать</div>
+  <div class="recording-hint" id="recording-hint">Нажмите ➤ чтобы отправить, × чтобы отменить</div>
 </div>
           <input id="message-input" type="text" placeholder="Написать сообщение…" maxlength="1000">
           <button type="button" id="attach-btn" class="icon-btn" aria-label="Прикрепить фото или файл">📎</button>
@@ -2028,10 +2022,8 @@ input[type=checkbox]{accent-color:var(--accent,#3b7ddd);width:18px;height:18px;}
   <section class="create-sheet" aria-labelledby="create-title">
     <button class="modal-close" data-close-modal="create-modal" type="button" aria-label="Закрыть">×</button>
     <h2 id="create-title">Создать</h2>
-    <p>Начните новый разговор или пространство.</p>
+    <p>Начните новый разговор.</p>
     <button class="create-action" id="add-user-action" type="button"><span>👤</span><strong>Добавить пользователя</strong><small>По username</small></button>
-    <button class="create-action" data-space-kind="group" type="button"><span>👥</span><strong>Создать группу</strong><small>Для общения команды</small></button>
-    <button class="create-action" data-space-kind="channel" type="button" hidden><span>◈</span><strong>Создать канал</strong><small>Публикуйте новости и идеи</small></button>
   </section>
 </div>
 
@@ -2059,7 +2051,7 @@ input[type=checkbox]{accent-color:var(--accent,#3b7ddd);width:18px;height:18px;}
 <button class="settings-menu-btn" data-settings-section="backup" type="button">⛁ Резервная копия</button>
       </nav>
       <div class="settings-content">
-        <div class="settings-section active" data-settings-panel="profile"><div id="accounts-box"></div><h3>Профиль</h3><p class="section-note">Ваши данные отображаются в списке чатов.</p><label class="profile-field">Имя<input id="profile-name" type="text"></label><label class="profile-field">Username <span class="field-hint">— дайте его другу, чтобы он мог добавить вас в контакты или в канал/группу</span><input id="profile-username" type="text"><span class="copy-id-row"><code id="profile-my-id">—</code><button class="icon-btn" id="profile-my-id-copy" type="button" title="Скопировать">⧉</button></span></label><button class="settings-save" id="profile-save" type="button">Сохранить изменения</button><p id="profile-save-error" class="auth-error" hidden></p>
+        <div class="settings-section active" data-settings-panel="profile"><div id="accounts-box"></div><h3>Профиль</h3><p class="section-note">Ваши данные отображаются в списке чатов.</p><label class="profile-field">Имя<input id="profile-name" type="text"></label><label class="profile-field">Username <span class="field-hint">— дайте его другу, чтобы он мог добавить вас в контакты</span><input id="profile-username" type="text"><span class="copy-id-row"><code id="profile-my-id">—</code><button class="icon-btn" id="profile-my-id-copy" type="button" title="Скопировать">⧉</button></span></label><button class="settings-save" id="profile-save" type="button">Сохранить изменения</button><p id="profile-save-error" class="auth-error" hidden></p>
 <h4 style="margin:22px 0 4px">Статус «в сети»</h4><p class="section-note" style="margin:0 0 6px">Кто видит, когда вы онлайн и во сколько заходили. Остальным показывается «был(а) недавно».</p>
 <select id="status-visibility" class="vis-select"><option value="everyone">Видят все</option><option value="contacts">Только мои контакты</option><option value="nobody">Скрыт ото всех</option></select>
 <h4 style="margin:22px 0 4px">Уведомления</h4>
@@ -2127,106 +2119,6 @@ input[type=checkbox]{accent-color:var(--accent,#3b7ddd);width:18px;height:18px;}
     <label class="profile-field"><input id="profile-alias-input" type="text" maxlength="60"></label>
     <button class="settings-save" id="profile-alias-save-btn" type="button">Сохранить</button>
     <p id="profile-alias-error" class="auth-error" hidden></p>
-  </section>
-</div>
-
-<!-- Создание / настройки канала и группы -->
-<div class="modal-backdrop" id="space-modal" hidden>
-  <section class="create-sheet space-sheet" aria-labelledby="space-modal-title">
-    <button class="modal-close" data-close-modal="space-modal" type="button" aria-label="Закрыть">×</button>
-
-    <!-- ЭКРАН 1: создание нового канала/группы — одна форма разом,
-         как и в самом Telegram при создании (меню появляется только
-         у УЖЕ существующих, см. ниже). -->
-    <div id="space-create-view">
-      <div class="space-avatar-row">
-        <span class="avatar space-avatar-display" id="space-avatar-display">👥</span>
-      </div>
-      <h2 id="space-modal-title">Новый канал</h2>
-      <label class="profile-field"><span>Название</span><input id="space-name-input" type="text" maxlength="60"></label>
-      <label class="profile-field"><span>Описание</span><input id="space-description-input" type="text" maxlength="200" placeholder="необязательно"></label>
-      <label class="profile-field space-privacy-row"><span>Приватный (найти по ID нельзя — добавляет только админ)</span><input type="checkbox" id="space-private-input"></label>
-      <div id="space-initial-members-block" hidden>
-        <span class="field-label">Добавить участников из контактов</span>
-        <div id="space-initial-members-list" class="space-initial-members-list"></div>
-      </div>
-      <button class="settings-save" id="space-save-btn" type="button">Создать</button>
-    </div>
-
-    <!-- ЭКРАН 2: настройки СУЩЕСТВУЮЩЕГО канала/группы — меню пунктов,
-         тап по каждому открывает отдельный экран именно для него
-         (как в Telegram), а не одна большая форма сразу. -->
-    <div id="space-menu-view" hidden>
-      <div class="space-avatar-row"><span class="avatar space-avatar-display" id="space-menu-avatar">👥</span></div>
-      <input type="file" id="space-photo-file" accept="image/*" hidden>
-      <h2 id="space-menu-title" style="text-align:center">Название</h2>
-      <p class="section-note" id="space-menu-description" style="text-align:center;margin:2px 0 16px"></p>
-      <div class="space-menu-list" id="space-menu-list"></div>
-      <div class="space-danger-row" id="space-danger-row" hidden>
-        <button class="settings-save" id="space-leave-btn" type="button" hidden>Покинуть</button>
-        <button class="settings-save space-delete-btn" id="space-delete-btn" type="button" hidden>Удалить безвозвратно</button>
-      </div>
-    </div>
-
-    <!-- ЭКРАН 3: один конкретный пункт меню (название / описание / фон /
-         приватность / участники) — открывается тапом из меню выше. -->
-    <div id="space-detail-view" hidden>
-      <button class="space-detail-back" id="space-detail-back" type="button">← Назад</button>
-
-      <div class="space-detail-panel" id="space-detail-name">
-        <h2>Название</h2>
-        <label class="profile-field"><input id="space-edit-name-input" type="text" maxlength="60"></label>
-        <button class="settings-save" id="space-save-name-btn" type="button">Сохранить</button>
-      </div>
-
-      <div class="space-detail-panel" id="space-detail-description" hidden>
-        <h2>Описание</h2>
-        <label class="profile-field"><input id="space-edit-description-input" type="text" maxlength="200" placeholder="необязательно"></label>
-        <button class="settings-save" id="space-save-description-btn" type="button">Сохранить</button>
-      </div>
-
-      <div class="space-detail-panel" id="space-detail-background" hidden>
-        <h2>Фон чата</h2>
-        <div class="chat-theme-grid" id="space-theme-grid"></div>
-      </div>
-
-      <div class="space-detail-panel" id="space-detail-privacy" hidden>
-        <h2>Приватность</h2>
-        <label class="profile-field space-privacy-row"><span>Приватный (найти по ID нельзя — добавляет только админ)</span><input type="checkbox" id="space-edit-private-input"></label>
-        <button class="settings-save" id="space-save-privacy-btn" type="button">Сохранить</button>
-      </div>
-
-      <div class="space-detail-panel" id="space-detail-members" hidden>
-        <h2>Участники (<span id="space-members-count">0</span>)</h2>
-        <div class="space-add-member-row" id="space-add-member-row"><input id="space-add-member-input" type="text" placeholder="Username нового участника"><button class="icon-btn" id="space-add-member-btn" type="button" title="Добавить">＋</button></div>
-        <div id="space-members-list"></div>
-      </div>
-
-      <div class="space-detail-panel" id="space-detail-perms" hidden>
-        <h2>Права участников</h2>
-        <div id="space-perms-list"></div>
-        <p class="perm-note">Владелец и админы могут всё. Отдельного участника можно заглушить в списке участников.</p>
-      </div>
-
-      <div class="space-detail-panel" id="space-detail-invites" hidden>
-        <h2>Ссылки-приглашения</h2>
-        <div class="invite-form">
-          <label>Срок действия<select id="invite-hours">
-            <option value="1">1 час</option><option value="24" selected>1 день</option>
-            <option value="168">7 дней</option><option value="">Без срока</option></select></label>
-          <label>Число использований<select id="invite-uses">
-            <option value="1">1 человек</option><option value="5">5 человек</option>
-            <option value="10">10 человек</option><option value="50">50 человек</option>
-            <option value="" selected>Без ограничения</option></select></label>
-        </div>
-        <button class="settings-save" id="invite-create-btn" type="button">Создать ссылку</button>
-        <div id="invite-list"></div>
-      </div>
-
-      <p id="space-detail-error" class="auth-error" hidden></p>
-    </div>
-
-    <p id="space-error" class="auth-error" hidden></p>
   </section>
 </div>
 
@@ -2737,342 +2629,9 @@ const MsgUI = (() => {
 })();
 </script>
 
-<style id="v9-group-call-css">
-.gc-overlay{position:fixed;inset:0;z-index:85;display:flex;flex-direction:column;background:var(--bg);color:var(--text);}
-.gc-overlay[hidden]{display:none;}
-.gc-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px;border-bottom:1px solid var(--border-soft);background:var(--bg-alt);}
-.gc-title{font:700 16px var(--font-display);}
-.gc-sub{font-size:12px;color:var(--text-dim);margin-top:2px;}
-.gc-grid{flex:1;min-height:0;display:grid;gap:8px;padding:8px;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));grid-auto-rows:1fr;align-content:center;}
-.gc-grid[data-n="1"]{grid-template-columns:1fr;}
-.gc-grid[data-n="2"]{grid-template-columns:1fr;}
-@media (min-width:720px){.gc-grid[data-n="2"]{grid-template-columns:1fr 1fr;}.gc-grid[data-n="3"],.gc-grid[data-n="4"]{grid-template-columns:1fr 1fr;}.gc-grid[data-n="5"],.gc-grid[data-n="6"]{grid-template-columns:repeat(3,1fr);}}
-@media (max-width:719px){.gc-grid[data-n="3"],.gc-grid[data-n="4"],.gc-grid[data-n="5"],.gc-grid[data-n="6"]{grid-template-columns:1fr 1fr;}}
-.gc-tile{position:relative;min-height:110px;border-radius:18px;overflow:hidden;background:var(--surface);border:1px solid var(--border-soft);display:grid;place-items:center;}
-.gc-tile video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000;}
-.gc-tile.local video{transform:scaleX(-1);}
-.gc-tile .gc-avatar{width:68px;height:68px;border-radius:50%;display:grid;place-items:center;font:700 24px var(--font-display);background:var(--accent);color:#fff;}
-.gc-tile.has-video .gc-avatar{display:none;}
-.gc-tile .gc-name{position:absolute;left:8px;bottom:8px;max-width:calc(100% - 16px);padding:3px 9px;border-radius:10px;background:rgba(0,0,0,.5);color:#fff;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-.gc-tile .gc-state{position:absolute;right:8px;top:8px;font-size:11px;padding:2px 8px;border-radius:10px;background:rgba(0,0,0,.5);color:#fff;}
-.gc-tile.muted .gc-name::after{content:" 🔇";}
-.gc-controls{display:flex;justify-content:center;gap:16px;padding:14px 16px calc(14px + env(safe-area-inset-bottom));border-top:1px solid var(--border-soft);background:var(--bg-alt);}
-.gc-btn{width:54px;height:54px;border-radius:50%;border:0;font-size:22px;cursor:pointer;background:var(--surface-hover);color:var(--text);}
-.gc-btn.off{background:var(--surface);opacity:.6;}
-.gc-btn.hang{background:var(--danger);color:#fff;}
-.gc-invite{position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:95;width:min(380px,calc(100vw - 24px));display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:18px;background:var(--surface);border:1px solid var(--border);box-shadow:0 18px 40px -14px rgba(0,0,0,.8);color:var(--text);}
-.gc-invite .gi-text{flex:1;min-width:0;display:flex;flex-direction:column;font-size:13px;}
-.gc-invite .gi-text b{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-.gc-invite button{border:0;border-radius:50%;width:42px;height:42px;font-size:18px;cursor:pointer;color:#fff;}
-.gc-invite .gi-ok{background:#3c9a63;}.gc-invite .gi-no{background:var(--danger);}
-.gc-banner{flex:0 0 auto;display:flex;align-items:center;gap:10px;padding:8px 14px;background:color-mix(in srgb,var(--accent) 16%,var(--surface));border-bottom:1px solid var(--border-soft);font-size:13px;}
-.gc-banner[hidden]{display:none;}
-.gc-banner span{flex:1;}
-.gc-banner button{border:0;border-radius:12px;padding:7px 14px;font-weight:600;font-size:13px;cursor:pointer;background:var(--accent);color:#fff;}
-</style>
 
-<script id="v9-group-call">
-// ==========================================================
-// GroupCall — групповой звонок до 6 человек (WebRTC mesh).
-// Новичок сам звонит каждому, кто уже в комнате; сервер только
-// пересылает сигналы (см. app/calls.py, сообщения gc-*).
-// ==========================================================
-const GroupCall = (() => {
-  const MAX = 6;
-  let room = null;      // {spaceId, name, mode, peers:Map, local, startedAt, timer, names, pending:true}
-  let invite = null;    // {node, timeout, spaceId}
-  let overlay = null, grid = null, subEl = null, titleEl = null, micBtn = null, camBtn = null;
-  let banner = null, lastPoll = 0, lastStatus = null;
 
-  const el = (tag, cls, text) => { const n = document.createElement(tag); if(cls) n.className = cls; if(text != null) n.textContent = text; return n; };
-  const toast = text => { const t = el('div', 'msg-toast', text); document.body.appendChild(t); setTimeout(() => t.remove(), 2400); };
-  const send = obj => CallManager.send(obj);
 
-  function ensureOverlay(){
-    if(overlay) return;
-    overlay = el('div', 'gc-overlay'); overlay.hidden = true;
-    const head = el('div', 'gc-head');
-    const left = el('div');
-    titleEl = el('div', 'gc-title', 'Групповой звонок'); subEl = el('div', 'gc-sub', '');
-    left.append(titleEl, subEl); head.append(left);
-    grid = el('div', 'gc-grid');
-    const controls = el('div', 'gc-controls');
-    micBtn = el('button', 'gc-btn', '🎤'); micBtn.type = 'button'; micBtn.title = 'Микрофон';
-    camBtn = el('button', 'gc-btn', '📷'); camBtn.type = 'button'; camBtn.title = 'Камера';
-    const hang = el('button', 'gc-btn hang', '✕'); hang.type = 'button'; hang.title = 'Выйти из звонка';
-    micBtn.addEventListener('click', () => toggleTrack('audio', micBtn));
-    camBtn.addEventListener('click', () => toggleTrack('video', camBtn));
-    hang.addEventListener('click', () => leave());
-    controls.append(micBtn, camBtn, hang);
-    overlay.append(head, grid, controls);
-    document.body.appendChild(overlay);
-  }
-
-  function toggleTrack(kind, btn){
-    if(!room?.local) return;
-    const tracks = kind === 'audio' ? room.local.getAudioTracks() : room.local.getVideoTracks();
-    if(!tracks.length) return;
-    const on = !tracks[0].enabled;
-    tracks.forEach(t => { t.enabled = on; });
-    btn.classList.toggle('off', !on);
-    const tile = grid.querySelector('.gc-tile.local');
-    if(tile){
-      if(kind === 'audio') tile.classList.toggle('muted', !on);
-      else tile.classList.toggle('has-video', on);
-    }
-  }
-
-  function nameOf(userId){
-    if(userId === getCurrentUser()?.id) return 'Вы';
-    return room?.names?.get(userId) || 'Участник';
-  }
-
-  function tileFor(userId){
-    let tile = grid.querySelector(`.gc-tile[data-uid="${CSS.escape(userId)}"]`);
-    if(tile) return tile;
-    tile = el('div', 'gc-tile'); tile.dataset.uid = userId;
-    const video = document.createElement('video'); video.autoplay = true; video.playsInline = true;
-    const nm = nameOf(userId);
-    tile.append(video, el('div', 'gc-avatar', initials(nm)), el('span', 'gc-name', nm));
-    grid.appendChild(tile);
-    relayout();
-    return tile;
-  }
-  function relayout(){
-    grid.dataset.n = String(Math.min(MAX, Math.max(1, grid.children.length)));
-    const n = grid.children.length;
-    subEl.textContent = n + ' из ' + MAX + ' · ' + (room?.mode === 'video' ? 'видео' : 'аудио');
-  }
-  function refreshName(userId){
-    const tile = grid.querySelector(`.gc-tile[data-uid="${CSS.escape(userId)}"]`);
-    if(!tile) return;
-    const nm = nameOf(userId);
-    tile.querySelector('.gc-name').textContent = nm;
-    tile.querySelector('.gc-avatar').textContent = initials(nm);
-  }
-
-  async function localMedia(wantVideo){
-    const audio = {echoCancellation:true, noiseSuppression:true, autoGainControl:true};
-    if(wantVideo){
-      try{ return await navigator.mediaDevices.getUserMedia({audio, video:{width:{ideal:640}, height:{ideal:360}, frameRate:{ideal:20, max:24}}}); }
-      catch(err){ if(err.name === 'NotAllowedError') throw err; /* камеры нет — идём только со звуком */ }
-    }
-    return navigator.mediaDevices.getUserMedia({audio});
-  }
-
-  async function start(chat, wantVideo){
-    if(room){ overlay.hidden = false; return; }
-    if(!chat || chat.kind !== 'group') return;
-    if(CallManager.busy()){ toast('Сначала завершите текущий звонок'); return; }
-    dismissInvite();
-    let stream;
-    try{ stream = await localMedia(!!wantVideo); }
-    catch{ toast('Нет доступа к микрофону. Разрешите его в настройках браузера.'); return; }
-    ensureOverlay();
-    room = {spaceId: chat.id, name: chat.display_name, mode: wantVideo ? 'video' : 'audio', peers: new Map(), local: stream,
-            startedAt: Date.now(), timer: null, names: new Map(), joined: false};
-    titleEl.textContent = chat.display_name;
-    grid.innerHTML = '';
-    const me = getCurrentUser();
-    room.names.set(me.id, 'Вы');
-    const lt = tileFor(me.id); lt.classList.add('local');
-    lt.querySelector('video').srcObject = stream; lt.querySelector('video').muted = true;
-    const hasVideo = stream.getVideoTracks().length > 0;
-    lt.classList.toggle('has-video', hasVideo);
-    camBtn.hidden = !hasVideo; micBtn.classList.remove('off'); camBtn.classList.remove('off');
-    overlay.hidden = false;
-    // имена участников
-    fetch(`${API_BASE}/api/spaces/${encodeURIComponent(chat.id)}/members`).then(r => r.ok ? r.json() : []).then(list => {
-      if(!room) return;
-      list.forEach(m => { if(m.user_id !== me.id) room.names.set(m.user_id, m.display_name); });
-      grid.querySelectorAll('.gc-tile').forEach(t => refreshName(t.dataset.uid));
-    }).catch(() => {});
-    send({type:'gc-join', space_id: chat.id, mode: room.mode});
-    // если сервер не ответил — не зависаем
-    setTimeout(() => { if(room && !room.joined){ toast('Нет соединения со звонками'); cleanup(); } }, 8000);
-  }
-
-  function makePeer(userId){
-    const pc = new RTCPeerConnection({iceServers: CallManager.iceServers});
-    const entry = {pc, pending: [], remoteSet: false};
-    room.peers.set(userId, entry);
-    room.local.getTracks().forEach(t => pc.addTrack(t, room.local));
-    pc.onicecandidate = e => { if(e.candidate) send({type:'gc-signal', space_id: room.spaceId, to: userId, data:{kind:'ice', candidate:e.candidate}}); };
-    pc.ontrack = e => {
-      const tile = tileFor(userId);
-      const video = tile.querySelector('video');
-      video.srcObject = e.streams[0];
-      const upd = () => tile.classList.toggle('has-video', e.streams[0].getVideoTracks().some(t => t.readyState === 'live' && !t.muted));
-      e.track.addEventListener('mute', upd); e.track.addEventListener('unmute', upd); e.track.addEventListener('ended', upd);
-      upd();
-      video.play?.().catch(() => {});
-    };
-    pc.onconnectionstatechange = () => {
-      const tile = grid.querySelector(`.gc-tile[data-uid="${CSS.escape(userId)}"]`);
-      if(!tile) return;
-      tile.querySelector('.gc-state')?.remove();
-      if(pc.connectionState === 'connecting' || pc.connectionState === 'new') tile.append(el('span', 'gc-state', 'соединение…'));
-      if(pc.connectionState === 'failed'){
-        tile.append(el('span', 'gc-state', 'нет связи'));
-        // Переподключаем канал: инициирует тот, у кого id меньше (чтобы не было встречных offer).
-        if(room && getCurrentUser()?.id < userId) setTimeout(() => { if(room?.peers.get(userId) === entry && pc.connectionState === 'failed') callPeer(userId, true).catch(() => {}); }, 1200);
-      }
-    };
-    tileFor(userId);
-    return entry;
-  }
-
-  async function callPeer(userId, iceRestart){
-    const entry = room.peers.get(userId) || makePeer(userId);
-    const offer = await entry.pc.createOffer(iceRestart ? {iceRestart:true} : undefined);
-    await entry.pc.setLocalDescription(offer);
-    send({type:'gc-signal', space_id: room.spaceId, to: userId, data:{kind:'offer', sdp: entry.pc.localDescription}});
-  }
-
-  async function onData(from, data){
-    if(!room || !data) return;
-    if(data.kind === 'offer'){
-      const entry = room.peers.get(from) || makePeer(from);
-      await entry.pc.setRemoteDescription(data.sdp);
-      entry.remoteSet = true;
-      for(const c of entry.pending.splice(0)) await entry.pc.addIceCandidate(c).catch(() => {});
-      const answer = await entry.pc.createAnswer();
-      await entry.pc.setLocalDescription(answer);
-      send({type:'gc-signal', space_id: room.spaceId, to: from, data:{kind:'answer', sdp: entry.pc.localDescription}});
-    }else if(data.kind === 'answer'){
-      const entry = room.peers.get(from); if(!entry) return;
-      await entry.pc.setRemoteDescription(data.sdp);
-      entry.remoteSet = true;
-      for(const c of entry.pending.splice(0)) await entry.pc.addIceCandidate(c).catch(() => {});
-    }else if(data.kind === 'ice'){
-      const entry = room.peers.get(from); if(!entry) return;
-      if(entry.remoteSet) await entry.pc.addIceCandidate(data.candidate).catch(() => {});
-      else entry.pending.push(data.candidate);
-    }
-  }
-
-  function removePeer(userId){
-    const entry = room?.peers.get(userId);
-    if(entry){ try{ entry.pc.close(); }catch{} room.peers.delete(userId); }
-    grid?.querySelector(`.gc-tile[data-uid="${CSS.escape(userId)}"]`)?.remove();
-    if(room) relayout();
-  }
-
-  function startTimer(){
-    clearInterval(room.timer);
-    room.timer = setInterval(() => {
-      const secs = Math.floor((Date.now() - room.startedAt) / 1000);
-      const mm = String(Math.floor(secs / 60)).padStart(2, '0'), ss = String(secs % 60).padStart(2, '0');
-      titleEl.dataset.t = mm + ':' + ss;
-      titleEl.textContent = room.name + ' · ' + mm + ':' + ss;
-    }, 500);
-  }
-
-  function cleanup(){
-    if(!room) return;
-    clearInterval(room.timer);
-    room.peers.forEach(e => { try{ e.pc.close(); }catch{} });
-    room.local?.getTracks().forEach(t => t.stop());
-    room = null;
-    if(overlay){ overlay.hidden = true; grid.innerHTML = ''; }
-    lastPoll = 0;
-  }
-  function leave(silent){
-    if(!room) return;
-    if(!silent) send({type:'gc-leave', space_id: room.spaceId});
-    cleanup();
-  }
-
-  // ---------- приглашение ----------
-  function dismissInvite(){
-    if(!invite) return;
-    clearTimeout(invite.timeout); invite.node.remove(); invite = null; CallManager.stopRing();
-  }
-  function showInvite(msg){
-    if(room || CallManager.busy()) return;
-    dismissInvite();
-    const node = el('div', 'gc-invite');
-    const text = el('div', 'gi-text');
-    text.append(el('b', '', msg.space_name || 'Группа'), el('span', '', (msg.from_name ? msg.from_name + ' · ' : '') + (msg.mode === 'video' ? 'групповой видеозвонок' : 'групповой звонок')));
-    const ok = el('button', 'gi-ok', '✓'); ok.type = 'button';
-    const no = el('button', 'gi-no', '✕'); no.type = 'button';
-    node.append(text, ok, no);
-    document.body.appendChild(node);
-    invite = {node, spaceId: msg.space_id, timeout: setTimeout(dismissInvite, 40000)};
-    CallManager.ring();
-    no.addEventListener('click', dismissInvite);
-    ok.addEventListener('click', () => {
-      const chat = openChats.get(msg.space_id) || {id: msg.space_id, kind: 'group', display_name: msg.space_name || 'Группа'};
-      start(chat, msg.mode === 'video');
-    });
-  }
-
-  // ---------- сигналы с сервера ----------
-  function onSignal(msg){
-    switch(msg.type){
-      case 'gc-ring': showInvite(msg); break;
-      case 'gc-joined':
-        if(!room || room.spaceId !== msg.space_id) break;
-        if(msg.rejoin){
-          // сокет переподключился посреди звонка: сверяем список, живые соединения не трогаем
-          room.joined = true;
-          [...room.peers.keys()].forEach(uid => { if(!msg.peers.includes(uid)) removePeer(uid); });
-          msg.peers.forEach(uid => {
-            const e = room.peers.get(uid);
-            tileFor(uid);
-            if(!e || ['failed','closed','disconnected'].includes(e.pc.connectionState)){
-              if(e){ try{ e.pc.close(); }catch{} room.peers.delete(uid); }
-              callPeer(uid).catch(() => {});
-            }
-          });
-          relayout();
-          break;
-        }
-        room.joined = true; room.mode = msg.mode || room.mode; room.startedAt = Date.now();
-        startTimer(); relayout();
-        msg.peers.forEach(uid => { tileFor(uid); callPeer(uid).catch(() => {}); });
-        break;
-      case 'gc-peer-joined': if(room && room.spaceId === msg.space_id) tileFor(msg.user_id); break;
-      case 'gc-peer-left': if(room && room.spaceId === msg.space_id) removePeer(msg.user_id); break;
-      case 'gc-signal': if(room && room.spaceId === msg.space_id) onData(msg.from, msg.data).catch(() => {}); break;
-      case 'gc-ended': if(room && room.spaceId === msg.space_id){ toast('Звонок завершён'); cleanup(); } break;
-      case 'gc-error':
-        if(msg.reason === 'full') toast('В звонке уже ' + (msg.max || MAX) + ' человек — это максимум');
-        else if(msg.reason === 'busy') toast('Вы уже в другом звонке');
-        else toast('Не удалось войти в звонок');
-        cleanup();
-        break;
-      default: break;
-    }
-  }
-
-  // ---------- плашка «идёт звонок» в чате группы ----------
-  async function pollStatus(chat){
-    if(!banner){
-      banner = el('div', 'gc-banner'); banner.hidden = true;
-      convMessages.parentNode.insertBefore(banner, convMessages);
-    }
-    if(!chat || chat.kind !== 'group' || room){ banner.hidden = true; return; }
-    if(Date.now() - lastPoll < 3000 && lastStatus?.id === chat.id){ return; }
-    lastPoll = Date.now();
-    try{
-      const res = await fetch(`${API_BASE}/api/group-call/${encodeURIComponent(chat.id)}`, {cache:'no-store'});
-      if(!res.ok || chat.id !== activeChatId) return;
-      const st = await res.json();
-      lastStatus = {id: chat.id};
-      if(!st.active){ banner.hidden = true; return; }
-      banner.hidden = false; banner.innerHTML = '';
-      const full = st.count >= (st.max || MAX);
-      const join = el('button', '', full ? 'Полно' : 'Присоединиться'); join.type = 'button'; join.disabled = full;
-      join.addEventListener('click', () => start(chat, st.mode === 'video'));
-      banner.append(el('span', '', '📞 Идёт групповой звонок · ' + st.count + ' из ' + (st.max || MAX)), join);
-    }catch{}
-  }
-
-  function rejoin(){ if(room && room.joined) send({type:'gc-rejoin', space_id: room.spaceId}); }
-  return {start, leave, onSignal, pollStatus, rejoin, active: () => !!room};
-})();
-</script>
 
 <script>
 // ==========================================================
@@ -3165,7 +2724,6 @@ const navNewChat   = document.getElementById('nav-new-chat');
 const navSettings  = document.getElementById('nav-settings');
 const createModal  = document.getElementById('create-modal');
 const settingsModal = document.getElementById('settings-modal');
-const chatTabs     = document.getElementById('chat-tabs');
 
 const conversation  = document.getElementById('conversation');
 const convEmpty     = document.getElementById('conv-empty');
@@ -3262,11 +2820,6 @@ document.getElementById('add-contact-submit-btn').addEventListener('click', asyn
     errorEl.hidden = false;
   }
 });
-
-document.querySelectorAll('[data-space-kind]').forEach(button => button.addEventListener('click', () => {
-  closeModal(createModal);
-  openSpaceModal('create', button.dataset.spaceKind);
-}));
 
 document.querySelectorAll('[data-settings-section]').forEach(button => button.addEventListener('click', () => {
   document.querySelectorAll('[data-settings-section]').forEach(item => item.classList.toggle('active', item === button));
@@ -3381,12 +2934,10 @@ function applyInterfaceLanguage(lang){
   searchInput.placeholder=t.search;
   document.querySelector('.chat-list-label').textContent=t.chats;
   const tabLabels=[t.all,t.personal,t.groups,t.channels]; document.querySelectorAll('.chat-tab').forEach((item,index)=>item.textContent=tabLabels[index]);
-  const menu=[t.profile,t.chatSettings,t.language,t.devices]; document.querySelectorAll('.settings-menu-btn').forEach((item,index)=>item.textContent=['◉ ','▣ ','文 ','▤ '][index]+menu[index]);
+  const menu=[t.profile,t.chatSettings,t.language,t.devices]; document.querySelectorAll('.settings-menu-btn:not([data-settings-section="backup"])').forEach((item,index)=>item.textContent=['◉ ','▣ ','文 ','▤ '][index]+menu[index]);
   document.querySelector('#settings-title').textContent=t.settings;
   document.querySelector('#create-title').textContent=t.create;
   document.querySelector('#add-user-action strong').textContent=t.addUser;
-  document.querySelector('[data-space-kind="group"] strong').textContent=t.createGroup;
-  document.querySelector('[data-space-kind="channel"] strong').textContent=t.createChannel;
   document.querySelector('#profile-name').closest('.profile-field').firstChild.textContent=t.name;
   document.querySelector('#profile-username').closest('.profile-field').firstChild.textContent=t.username;
   document.querySelector('#profile-save').textContent=t.save;
@@ -3406,7 +2957,7 @@ function applyInterfaceLanguage(lang){
   document.querySelector('#auth-screen .auth-subtitle').textContent = lang === 'ru' ? 'Свой канал связи. Без посредников.' : lang === 'en' ? 'Your private channel. No middlemen.' : lang === 'uz' ? 'Shaxsiy aloqa kanalingiz.' : lang === 'de' ? 'Dein eigener Kanal. Ohne Umwege.' : lang === 'fr' ? 'Votre canal privé. Sans intermédiaire.' : lang === 'es' ? 'Tu canal privado. Sin intermediarios.' : lang === 'tr' ? 'Kendi iletişim kanalınız.' : lang === 'zh' ? '你的私人通信频道。' : lang === 'ja' ? 'あなた専用の通信チャンネル。' : '나만의 소통 채널입니다.';
   document.querySelector('#message-input').setAttribute('aria-label', t.chats);
   const extra = {
-    ru:{authSub:'Свой канал связи. Без посредников.',usernameHint:'3–20 символов: латиница, цифры, «_»',createDesc:'Начните новый разговор или пространство.',addUserHint:'По username',groupHint:'Для общения команды',channelHint:'Публикуйте новости и идеи',deviceSelf:'Это устройство',deviceSession:'Активная сессия · Mijer Chat Web',addDevice:'Добавить устройство'},
+    ru:{authSub:'Свой канал связи. Без посредников.',usernameHint:'3–20 символов: латиница, цифры, «_»',createDesc:'Начните новый разговор.',addUserHint:'По username',groupHint:'Для общения команды',channelHint:'Публикуйте новости и идеи',deviceSelf:'Это устройство',deviceSession:'Активная сессия · Mijer Chat Web',addDevice:'Добавить устройство'},
     uz:{authSub:'Shaxsiy aloqa kanalingiz.',usernameHint:'3–20 belgi: lotin harflari, raqamlar, «_»',createDesc:'Yangi suhbat yoki makon yarating.',addUserHint:'Username orqali',groupHint:'Jamoa bilan muloqot uchun',channelHint:'Yangilik va g‘oyalarni ulashing',deviceSelf:'Bu qurilma',deviceSession:'Faol sessiya · Mijer Chat Web',addDevice:'Qurilma qo‘shish'},
     en:{authSub:'Your private channel. No middlemen.',usernameHint:'3–20 characters: letters, numbers, “_”',createDesc:'Start a new conversation or space.',addUserHint:'By username',groupHint:'For team communication',channelHint:'Share news and ideas',deviceSelf:'This device',deviceSession:'Active session · Mijer Chat Web',addDevice:'Add device'},
     de:{authSub:'Dein eigener Kanal. Ohne Umwege.',usernameHint:'3–20 Zeichen: Buchstaben, Zahlen, „_“',createDesc:'Starte einen neuen Chat oder Bereich.',addUserHint:'Per Username',groupHint:'Für Teamkommunikation',channelHint:'Nachrichten und Ideen teilen',deviceSelf:'Dieses Gerät',deviceSession:'Aktive Sitzung · Mijer Chat Web',addDevice:'Gerät hinzufügen'},
@@ -3422,8 +2973,6 @@ function applyInterfaceLanguage(lang){
   document.querySelector('.field-hint').textContent=e.usernameHint;
   document.querySelector('#create-modal p').textContent=e.createDesc;
   document.querySelector('#add-user-action small').textContent=e.addUserHint;
-  document.querySelector('[data-space-kind="group"] small').textContent=e.groupHint;
-  document.querySelector('[data-space-kind="channel"] small').textContent=e.channelHint;
   const devRow=document.querySelector('#device-list .device-placeholder');
   if(devRow && !devRow.dataset.live) devRow.querySelector('strong').textContent=e.deviceSelf;
   if(devRow && !devRow.dataset.live) devRow.querySelector('small').textContent=e.deviceSession;
@@ -3454,7 +3003,7 @@ function applyV4RuntimeLocalization(lang){
   const hint=document.getElementById('recording-hint'); if(hint) hint.textContent=act.hint;
   const title=document.getElementById('create-title'); if(title) title.textContent=t.create;
   const cp=document.querySelector('#create-modal>p'); if(cp) cp.textContent=e.createDesc;
-  const labels=document.querySelectorAll('.settings-menu-btn'); const menu=[t.profile,t.chatSettings,t.language,t.devices]; const icons=['◉ ','▣ ','文 ','▤ ']; labels.forEach((el,i)=>el.textContent=icons[i]+menu[i]);
+  const labels=document.querySelectorAll('.settings-menu-btn:not([data-settings-section="backup"])'); const menu=[t.profile,t.chatSettings,t.language,t.devices]; const icons=['◉ ','▣ ','文 ','▤ ']; labels.forEach((el,i)=>el.textContent=icons[i]+menu[i]);
 }
 
 /* Full interface localization layer. It updates the static settings text too. */
@@ -3750,34 +3299,6 @@ async function loadDevices(){
   if(!dev) html += `<p class="section-note">${escapeHtml(t.legacy)}</p>`;
   document.getElementById('device-list').innerHTML = html;
 }
-async function loadSpaces(){
-  return;   // группы убраны из продукта
-  const user = getCurrentUser(); if(!user) return;
-  const res = await fetch(`${API_BASE}/api/spaces/${encodeURIComponent(user.id)}`);
-  if(!res.ok) return;
-  const spaces = await res.json();
-  spaces.forEach(space => {
-    const existing = openChats.get(space.id);
-    const chat = existing || {messages:[], lastCount:0};
-    Object.assign(chat, {
-      id:space.id, username:space.kind, display_name:space.name, kind:space.kind,
-      owner_id:space.owner_id, description:space.description, photo:space.photo,
-      background:space.background, is_private:space.is_private,
-      my_role:space.my_role, permissions:space.permissions, my_muted:!!space.my_muted
-    });
-    openChats.set(space.id, chat);
-  });
-  renderChatList();
-  // Если прямо сейчас открыто МЕНЮ настроек именно этого пространства —
-  // обновим шапку (имя/описание). Если человек в этот момент внутри
-  // какого-то конкретного пункта (например печатает новое название) —
-  // не трогаем, чтобы не сбить его на середине ввода.
-  if(spaceModalState.spaceId === activeChatId && openChats.get(activeChatId)?.kind
-     && !document.getElementById('space-menu-view').hidden){
-    renderSpaceMenu(openChats.get(activeChatId));
-  }
-}
-
 // Контакты, добавленные по user id (см. добавление пользователя ниже) —
 // отдельный персистентный список, независимый от истории переписки.
 async function loadContacts(){
@@ -3803,9 +3324,6 @@ async function loadContacts(){
 function displayNameFor(chat){
   return (chat && chat.alias) ? chat.alias : chat?.display_name || '';
 }
-
-let chatFilter = 'all';
-chatTabs.addEventListener('click', event => { const button = event.target.closest('[data-filter]'); if(!button) return; chatFilter = button.dataset.filter; document.querySelectorAll('.chat-tab').forEach(item => item.classList.toggle('active', item === button)); renderChatList(); });
 
 // ---------- helpers ----------
 // ---------- группы: фото, права ----------
@@ -3929,7 +3447,6 @@ authForm.addEventListener('submit', async (e) => {
 async function enterApp(){
   const user = getCurrentUser();
   if(!user){
-    try{ const jc = new URLSearchParams(location.search).get('join'); if(jc) localStorage.setItem('tgclone_pending_join', jc); }catch{}
     showScreen('auth'); return;
   }
 
@@ -3969,7 +3486,6 @@ async function enterApp(){
   loadSettings();
   loadDevices();
   startSessionWatch();
-  loadSpaces().then(handleJoinLink);
   startPresence();
   startV12();
   loadContacts();
@@ -4036,27 +3552,15 @@ searchInput.addEventListener('input', () => {
 
 async function runSearch(query){
   try{
-    const [userRes, spaceRes] = await Promise.all([
-      fetch(`${API_BASE}/api/users/search/${encodeURIComponent(query)}`),
-      Promise.resolve({ok: false})
-    ]);
-
+    const res = await fetch(`${API_BASE}/api/users/search/${encodeURIComponent(query)}`);
     const me = getCurrentUser();
     let users = [];
-    if(userRes.ok){
-      const data = await userRes.json();
-      users = (Array.isArray(data) ? data : (data ? [data] : [])).filter(u => u.username !== me?.username);
+    if(res.ok){
+      const data = await res.json();
+      users = (Array.isArray(data) ? data : [data]).filter(u => u && u.username !== me?.username);
     }
-    const spaces = spaceRes.ok ? await spaceRes.json() : [];
-
-    if(users.length === 0 && spaces.length === 0){
-      searchResults.innerHTML = `<div class="search-empty">Ничего не нашлось</div>`;
-      return;
-    }
-
-    searchResults.innerHTML = '';
+    searchResults.innerHTML = users.length ? '' : `<div class="search-empty">Ничего не нашлось</div>`;
     users.forEach(u => searchResults.appendChild(renderSearchItem(u)));
-    spaces.forEach(s => searchResults.appendChild(renderSpaceSearchItem(s)));
   }catch(err){
     searchResults.innerHTML = `<div class="search-error">${escapeHtml(err.message)}</div>`;
   }
@@ -4077,36 +3581,6 @@ function renderSearchItem(user){
     searchInput.value = '';
     searchResults.hidden = true;
     searchResults.innerHTML = '';
-  });
-  return item;
-}
-
-// Публичные каналы/группы в том же списке поиска — тап сразу вступает и
-// открывает чат (приватные пространства сюда не попадают, см. бэкенд).
-function renderSpaceSearchItem(space){
-  const item = document.createElement('div');
-  item.className = 'search-result-item';
-  item.innerHTML = `
-    <span class="avatar">${escapeHtml(initials(space.name))}</span>
-    <div>
-      <div class="sr-name">${escapeHtml(space.name)}<span class="sr-space-badge">${space.kind === 'channel' ? 'канал' : 'группа'}</span></div>
-      <div class="sr-handle">${escapeHtml(space.description || '')}</div>
-    </div>
-  `;
-  item.addEventListener('click', async () => {
-    const me = getCurrentUser(); if(!me) return;
-    try{
-      const res = await fetch(`${API_BASE}/api/spaces/${encodeURIComponent(space.id)}/join`, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_id:me.id})});
-      if(!res.ok) throw new Error(await messageError(res,'Не удалось вступить'));
-    }catch(err){
-      searchResults.innerHTML = `<div class="search-error">${escapeHtml(err.message)}</div>`;
-      return;
-    }
-    await loadSpaces();
-    searchInput.value = '';
-    searchResults.hidden = true;
-    searchResults.innerHTML = '';
-    setActiveChat(space.id);
   });
   return item;
 }
@@ -4154,7 +3628,6 @@ function renderChatList(){
   const rank = c => pinned.has(c.id) ? 0 : c.isSaved ? 4 : (((window.unreadMap || {})[c.id] || {}).count ? 1 : 2);
   const ordered = [...openChats.values()].map((c, i) => [c, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(x => x[0]);
   for(const chat of ordered){
-    if(chatFilter !== 'all' && (chat.kind || 'personal') !== chatFilter) continue;
     const item = document.createElement('div');
     item.className = 'chat-item' + (chat.id === activeChatId ? ' active' : '');
     const last = chat.messages[chat.messages.length - 1];
@@ -4216,7 +3689,6 @@ async function setActiveChat(id){
     ? (chat.kind === 'channel' ? 'канал' : 'группа')
     : '@' + chat.username;
   if(!isSpace) setTimeout(() => { if(typeof refreshPresence === 'function') refreshPresence(); }, 0);
-  if(isSpace) refreshSpaceMemberCount(chat.id);
   applySpaceBackground(isSpace ? chat.background : null);
   messageInput.disabled = !canPost;
   messageInput.placeholder = !canPost ? 'Вам запрещено писать в этой группе' : currentUi().write;
@@ -4237,21 +3709,6 @@ async function setActiveChat(id){
   startPolling();
 }
 
-// Количество участников канала/группы — видно ВСЕМ прямо в шапке чата,
-// не только тем, кто открыл настройки.
-async function refreshSpaceMemberCount(spaceId){
-  const res = await fetch(`${API_BASE}/api/spaces/${encodeURIComponent(spaceId)}/members`);
-  if(!res.ok || activeChatId !== spaceId) return;
-  const members = await res.json();
-  const chat = openChats.get(spaceId);
-  const kindLabel = chat?.kind === 'channel' ? 'канал' : 'группа';
-  const word = members.length % 10 === 1 && members.length % 100 !== 11 ? 'участник'
-    : [2,3,4].includes(members.length % 10) && ![12,13,14].includes(members.length % 100) ? 'участника'
-    : 'участников';
-  const hs = document.getElementById('conv-header-status');
-  if(!hs.dataset.act) hs.textContent = `${kindLabel} · ${members.length} ${word}`;
-}
-
 async function refreshMessages(chat, { silent, force = false }){
   const me = getCurrentUser();
   if(!me) return;
@@ -4265,7 +3722,6 @@ async function refreshMessages(chat, { silent, force = false }){
     if(!res.ok) throw new Error('Не удалось загрузить сообщения (код ' + res.status + ')');
 
     const messages = await res.json();
-    if(chat.id === activeChatId) GroupCall.pollStatus(chat);
     const countChanged = messages.length !== chat.lastCount;
     // Структура (какие сообщения есть / какое закреплено) — перерисовываем.
     // Статусы ✓/✓✓ меняются «на месте», чтобы не обрывать воспроизведение.
@@ -4915,7 +4371,7 @@ const CallManager = (() => {
     myId = userId;
     if(ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
     try{ ws = new WebSocket(wsUrl()); }catch{ scheduleReconnect(); return; }
-    ws.addEventListener('open', () => { send({ type:'hello', user_id: myId }); startHeartbeat(); setCallsStatus(true); window.__wsLive = true; GroupCall.rejoin(); window.onServerSync && window.onServerSync({scope:'msg'}); });
+    ws.addEventListener('open', () => { send({ type:'hello', user_id: myId }); startHeartbeat(); setCallsStatus(true); window.__wsLive = true; window.onServerSync && window.onServerSync({scope:'msg'}); });
     ws.addEventListener('message', (event) => { let msg; try{ msg = JSON.parse(event.data); }catch{ return; } handleSignal(msg); });
     ws.addEventListener('close', () => { stopHeartbeat(); scheduleReconnect(); setCallsStatus(false); window.__wsLive = false; });
     ws.addEventListener('error', () => { setCallsStatus(false); });
@@ -4945,7 +4401,6 @@ const CallManager = (() => {
     const id = myId; myId = null; stopHeartbeat();
     if(wsReconnectTimer){ clearTimeout(wsReconnectTimer); wsReconnectTimer = null; }
     if(id) endCall({ notifyPeer:true, silent:true });
-    GroupCall.leave(true);
     try{ ws?.close(); }catch{} ws = null;
   }
 
@@ -4960,9 +4415,7 @@ const CallManager = (() => {
       case 'call-busy': onRemoteBusy(); break;
       case 'call-end': onRemoteEnd(); break;
       case 'call-unavailable': onUnavailable(); break;
-      case 'replaced': try{ ws?.close(); }catch{} break;
       case 'sync': window.onServerSync && window.onServerSync(msg); break;
-      default: GroupCall.onSignal(msg); break;
     }
   }
 
@@ -5026,7 +4479,7 @@ const CallManager = (() => {
   }
 
   async function startCall(targetId, targetName, wantVideo){
-    if(!overlay.hidden || GroupCall.active()) return;
+    if(!overlay.hidden) return;
     peerId = targetId; mode = wantVideo ? 'video' : 'audio'; role = 'caller';
     setPeerLabel(targetId, targetName);
     statusEl.textContent = 'Вызов…'; overlay.classList.add('ringing');
@@ -5166,8 +4619,8 @@ const CallManager = (() => {
   return { connect, disconnect, call: (targetId, targetName, wantVideo) => startCall(targetId, targetName, wantVideo), send, busy: () => !overlay.hidden, ring: () => playRingtone(), stopRing: () => stopRingtone(), get iceServers(){ return ICE_LIVE; } };
 })();
 
-document.getElementById('call-audio-btn').addEventListener('click', () => { const chat = openChats.get(activeChatId); if(!chat || chat.kind === 'channel') return; if(chat.kind === 'group'){ GroupCall.start(chat, false); return; } CallManager.call(chat.id, chat.display_name, false); });
-document.getElementById('call-video-btn').addEventListener('click', () => { const chat = openChats.get(activeChatId); if(!chat || chat.kind === 'channel') return; if(chat.kind === 'group'){ GroupCall.start(chat, true); return; } CallManager.call(chat.id, chat.display_name, true); });
+document.getElementById('call-audio-btn').addEventListener('click', () => { const chat = openChats.get(activeChatId); if(chat) CallManager.call(chat.id, chat.display_name, false); });
+document.getElementById('call-video-btn').addEventListener('click', () => { const chat = openChats.get(activeChatId); if(chat) CallManager.call(chat.id, chat.display_name, true); });
 
 function useAudioRecorder(){
   let recorder = null, chunks = [], stream = null;
@@ -5585,7 +5038,16 @@ function confirmSend(kind, file){
   const shut = () => { if(url) URL.revokeObjectURL(url); back.remove(); };
   cancel.addEventListener('click', shut); back.addEventListener('click', e => { if(e.target === back) shut(); });
   ok.addEventListener('click', () => { shut(); sendAttachment(kind, file); });
-  actions.append(cancel, ok); card.appendChild(actions); back.appendChild(card); document.body.appendChild(back);
+  const canEdit = kind === 'photo' && String(file.type).startsWith('image/') && file.type !== 'image/gif' && file.type !== 'image/svg+xml';
+  if(canEdit){
+    const edit = document.createElement('button'); edit.type = 'button'; edit.textContent = '✎ Изменить';
+    edit.addEventListener('click', () => openPhotoEditor(file, nf => {
+      file = nf; if(url) URL.revokeObjectURL(url); url = URL.createObjectURL(nf);
+      const im = card.querySelector('.sp-image'); if(im) im.src = url;
+    }));
+    actions.append(cancel, edit, ok);
+  }else{ actions.append(cancel, ok); }
+  card.appendChild(actions); back.appendChild(card); document.body.appendChild(back);
 }
 attachPhotoInput.addEventListener('change', () => { const file = attachPhotoInput.files?.[0]; attachPhotoInput.value = ''; if(file) confirmSend(String(file.type).startsWith('video/') ? 'file' : 'photo', file); });
 attachFileInput.addEventListener('change', () => { const file = attachFileInput.files?.[0]; attachFileInput.value = ''; if(file) confirmSend('file', file); });
@@ -5594,7 +5056,7 @@ document.getElementById('attach-video-input').addEventListener('change', event =
 // ==========================================================
 // Статус «в сети»
 // ==========================================================
-const CLIENT_VERSION = 'v21-video';
+const CLIENT_VERSION = 'v22-clean';
 async function presencePing(extra){
   const me = getCurrentUser(); if(!me) return null;
   try{
@@ -5681,7 +5143,7 @@ async function pollActivity(){
       el.textContent = actionText(acts, !!chat.kind);
     }else if(el.dataset.act){
       delete el.dataset.act; el.classList.remove('acting');
-      if(chat.kind) refreshSpaceMemberCount(chat.id); else refreshPresence();
+      refreshPresence();
     }
   }catch{}
 }
@@ -5860,7 +5322,7 @@ document.getElementById('delete-account-btn').addEventListener('click', () => {
   const back = document.createElement('div'); back.className = 'sp-backdrop';
   const card = document.createElement('div'); card.className = 'sp-card';
   card.innerHTML = `<h3 class="sp-title">Удалить аккаунт навсегда?</h3>
-    <p class="section-note">Будут удалены профиль, все ваши сообщения, контакты и группы, которыми вы владеете. Это нельзя отменить.</p>
+    <p class="section-note">Будут удалены профиль, все ваши сообщения, контакты. Это нельзя отменить.</p>
     <label class="profile-field"><span>Введите свой username (<b>${escapeHtml(me.username)}</b>) для подтверждения</span><input id="del-confirm" type="text" autocomplete="off"></label>
     <p class="auth-error" id="del-error" hidden></p>
     <div class="sp-actions"><button type="button" id="del-cancel">Отмена</button><button type="button" class="danger" id="del-go">Удалить навсегда</button></div>`;
@@ -6272,316 +5734,11 @@ document.getElementById('profile-alias-save-btn').addEventListener('click', asyn
 
 document.getElementById('conv-header-identity').addEventListener('click', () => {
   const chat = openChats.get(activeChatId); if(!chat || chat.isSaved) return;
-  if(chat.kind === 'group' || chat.kind === 'channel') openSpaceModal('edit', null, chat.id);
-  else openProfileModal(chat);
+  openProfileModal(chat);
 });
 
 // ==========================================================
 // Создание / настройки канала и группы
-// ==========================================================
-const spaceModal = document.getElementById('space-modal');
-const spaceModalState = { mode:'create', kind:'group', spaceId:null, background:null, photo:null };
-const spaceAvatarDisplay = document.getElementById('space-avatar-display');
-
-function setSpaceAvatarText(elId, text){ document.getElementById(elId).textContent = (text && text !== '+') ? text : (spaceModalState.kind === 'channel' ? '📢' : '👥'); }
-
-makeSwatches(chatThemes, 'space-theme-grid', 'space-theme');
-document.getElementById('space-theme-grid').addEventListener('click', async event => {
-  const button = event.target.closest('[data-space-theme]');
-  if(!button || !spaceModalState.spaceId) return;
-  const me = getCurrentUser(); if(!me) return;
-  const errEl = document.getElementById('space-detail-error'); errEl.hidden = true;
-  document.querySelectorAll('#space-theme-grid [data-space-theme]').forEach(item => item.classList.toggle('active', item === button));
-  try{
-    const res = await fetch(`${API_BASE}/api/spaces/${encodeURIComponent(spaceModalState.spaceId)}`, {method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({by:me.id, background:button.dataset.spaceTheme})});
-    if(!res.ok) throw new Error(await messageError(res,'Не удалось сохранить фон'));
-    const chat = openChats.get(spaceModalState.spaceId);
-    if(chat) chat.background = button.dataset.spaceTheme;
-    if(activeChatId === spaceModalState.spaceId) applySpaceBackground(button.dataset.spaceTheme);
-    backToSpaceMenu(chat);
-  }catch(err){ errEl.textContent = err.message; errEl.hidden = false; }
-});
-
-function openSpaceModal(mode, kind, spaceId){
-  spaceModalState.mode = mode; spaceModalState.kind = kind; spaceModalState.spaceId = spaceId || null;
-  spaceModalState.background = null; spaceModalState.selectedMembers = new Set(); spaceModalState.photo = null;
-  document.getElementById('space-error').hidden = true;
-  const createView = document.getElementById('space-create-view');
-  const menuView = document.getElementById('space-menu-view');
-  const detailView = document.getElementById('space-detail-view'); detailView.hidden = true;
-  if(mode === 'create'){
-    createView.hidden = false; menuView.hidden = true;
-    document.getElementById('space-modal-title').textContent = kind === 'channel' ? 'Новый канал' : 'Новая группа';
-    document.getElementById('space-name-input').value = '';
-    document.getElementById('space-description-input').value = '';
-    document.getElementById('space-private-input').checked = false;
-    setSpaceAvatarText('space-avatar-display', '+');
-    paintAvatar(document.getElementById('space-avatar-display'), null);
-    document.getElementById('space-avatar-display').classList.add('editable');
-    renderInitialMembersPicker();
-  }else{
-    const chat = openChats.get(spaceId); if(!chat) return;
-    createView.hidden = true; menuView.hidden = false; renderSpaceMenu(chat);
-  }
-  openModal(spaceModal);
-}
-
-function renderSpaceMenu(chat){
-  const manage = chat.my_role === 'owner' || chat.my_role === 'admin';
-  setSpaceAvatarText('space-menu-avatar', initials(chat.display_name));
-  paintAvatar(document.getElementById('space-menu-avatar'), chat.photo);
-  document.getElementById('space-menu-avatar').classList.toggle('editable', manage);
-  document.getElementById('space-menu-title').textContent = chat.display_name;
-  document.getElementById('space-menu-description').textContent = chat.description || (chat.kind === 'channel' ? 'Канал' : 'Группа');
-  const rows = [];
-  if(manage){
-    rows.push({icon:'✎', label:'Изменить название', panel:'name'});
-    rows.push({icon:'📝', label:'Изменить описание', panel:'description'});
-    rows.push({icon:'🔒', label:'Приватность', value: chat.is_private ? 'Приватный' : 'Публичный', panel:'privacy'});
-    rows.push({icon:'🛡', label:'Права участников', panel:'perms'});
-  }
-  if(canDo(chat, 'invite_link')) rows.push({icon:'🔗', label:'Ссылки-приглашения', panel:'invites'});
-  rows.push({icon:'👥', label:'Участники', panel:'members'});
-  const list = document.getElementById('space-menu-list'); list.innerHTML = '';
-  rows.forEach(row => {
-    const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'space-menu-row';
-    btn.innerHTML = `<span class="space-menu-row-icon">${row.icon}</span><span class="space-menu-row-label">${escapeHtml(row.label)}</span>${row.value ? `<span class="space-menu-row-value">${escapeHtml(row.value)}</span>` : ''}<span class="space-menu-row-arrow">›</span>`;
-    btn.addEventListener('click', () => openSpaceDetail(row.panel, chat, manage)); list.appendChild(btn);
-  });
-  document.getElementById('space-danger-row').hidden = false;
-  document.getElementById('space-leave-btn').hidden = chat.my_role === 'owner';
-  document.getElementById('space-delete-btn').hidden = chat.my_role !== 'owner';
-}
-
-function openSpaceDetail(panel, chat, manage){
-  document.getElementById('space-menu-view').hidden = true;
-  document.getElementById('space-detail-view').hidden = false;
-  document.getElementById('space-detail-error').hidden = true;
-  document.querySelectorAll('.space-detail-panel').forEach(p => p.hidden = true);
-  document.getElementById('space-detail-' + panel).hidden = false;
-  if(panel === 'name') document.getElementById('space-edit-name-input').value = chat.display_name;
-  else if(panel === 'description') document.getElementById('space-edit-description-input').value = chat.description || '';
-  else if(panel === 'background') document.querySelectorAll('#space-theme-grid [data-space-theme]').forEach(item => item.classList.toggle('active', item.dataset.spaceTheme === chat.background));
-  else if(panel === 'privacy') document.getElementById('space-edit-private-input').checked = !!chat.is_private;
-  else if(panel === 'members'){ document.getElementById('space-add-member-row').hidden = !canDo(chat, 'add_members'); loadSpaceMembers(chat.id, manage, getCurrentUser()?.id); }
-  else if(panel === 'perms') renderPermsPanel(chat);
-  else if(panel === 'invites') loadInvites(chat);
-}
-
-function backToSpaceMenu(chat){ document.getElementById('space-detail-view').hidden = true; document.getElementById('space-menu-view').hidden = false; if(chat) renderSpaceMenu(chat); }
-document.getElementById('space-detail-back').addEventListener('click', () => backToSpaceMenu(openChats.get(spaceModalState.spaceId)));
-
-async function saveSpaceField(fieldKey, value, errEl){
-  const me = getCurrentUser(); if(!me || !spaceModalState.spaceId) return false;
-  errEl.hidden = true;
-  try{
-    const res = await fetch(`${API_BASE}/api/spaces/${encodeURIComponent(spaceModalState.spaceId)}`, {method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({by:me.id, [fieldKey]:value})});
-    if(!res.ok) throw new Error(await messageError(res,'Не удалось сохранить'));
-    const chat = openChats.get(spaceModalState.spaceId); if(chat) chat[fieldKey] = value;
-    return true;
-  }catch(err){ errEl.textContent = err.message; errEl.hidden = false; return false; }
-}
-
-document.getElementById('space-save-name-btn').addEventListener('click', async () => {
-  const value = document.getElementById('space-edit-name-input').value.trim();
-  const errEl = document.getElementById('space-detail-error');
-  if(!value){ errEl.textContent = 'Введите название'; errEl.hidden = false; return; }
-  if(await saveSpaceField('name', value, errEl)){
-    const chat = openChats.get(spaceModalState.spaceId);
-    if(chat) chat.display_name = value;
-    renderChatList(); if(activeChatId === spaceModalState.spaceId) convName.textContent = value;
-    backToSpaceMenu(chat);
-  }
-});
-document.getElementById('space-save-description-btn').addEventListener('click', async () => { const value = document.getElementById('space-edit-description-input').value.trim(); const errEl = document.getElementById('space-detail-error'); if(await saveSpaceField('description', value, errEl)) backToSpaceMenu(openChats.get(spaceModalState.spaceId)); });
-document.getElementById('space-save-privacy-btn').addEventListener('click', async () => { const value = document.getElementById('space-edit-private-input').checked; const errEl = document.getElementById('space-detail-error'); if(await saveSpaceField('is_private', value, errEl)) backToSpaceMenu(openChats.get(spaceModalState.spaceId)); });
-
-function renderInitialMembersPicker(){
-  const block = document.getElementById('space-initial-members-block');
-  const list = document.getElementById('space-initial-members-list');
-  const contacts = [...openChats.values()].filter(c => c.isContact && !c.kind);
-  block.hidden = false;
-  if(!contacts.length){ list.innerHTML = '<div class="space-initial-members-empty">Пока нет контактов — можно добавить участников позже, в настройках</div>'; return; }
-  list.innerHTML = '';
-  contacts.forEach(c => {
-    const row = document.createElement('label'); row.className = 'space-initial-member-row';
-    row.innerHTML = `<span class="avatar">${escapeHtml(initials(c.display_name))}</span><span class="sim-name">${escapeHtml(c.display_name)}</span><input type="checkbox">`;
-    const checkbox = row.querySelector('input');
-    checkbox.addEventListener('change', () => { if(checkbox.checked) spaceModalState.selectedMembers.add(c.username); else spaceModalState.selectedMembers.delete(c.username); });
-    list.appendChild(row);
-  });
-}
-
-async function loadSpaceMembers(spaceId, manage, myId){
-  const res = await fetch(`${API_BASE}/api/spaces/${encodeURIComponent(spaceId)}/members`);
-  if(!res.ok) return;
-  const members = await res.json();
-  document.getElementById('space-members-count').textContent = members.length;
-  const list = document.getElementById('space-members-list'); list.innerHTML = '';
-  members.forEach(m => {
-    const row = document.createElement('div'); row.className = 'space-member-row';
-    const roleLabel = m.role === 'owner' ? 'владелец' : m.role === 'admin' ? 'админ' : '';
-    row.innerHTML = `<span class="avatar">${escapeHtml(initials(m.display_name))}</span><span class="space-member-name">${escapeHtml(m.display_name)}${m.muted ? '<span class="space-member-muted">🔇 заглушён</span>' : ''}</span><span class="space-member-role">${roleLabel}</span>`;
-    if(manage && m.role !== 'owner'){
-      const actions = document.createElement('div'); actions.className = 'space-member-actions';
-      const roleBtn = document.createElement('button'); roleBtn.type = 'button'; roleBtn.textContent = m.role === 'admin' ? 'разжаловать' : 'сделать админом';
-      roleBtn.addEventListener('click', async () => { const me = getCurrentUser(); await fetch(`${API_BASE}/api/spaces/${encodeURIComponent(spaceId)}/members/${encodeURIComponent(m.user_id)}`, {method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({by:me.id,role: m.role === 'admin' ? 'member' : 'admin'})}); loadSpaceMembers(spaceId, manage, myId); });
-      const muteBtn = document.createElement('button'); muteBtn.type = 'button'; muteBtn.textContent = m.muted ? 'разрешить писать' : 'заглушить';
-      if(m.role === 'admin') muteBtn.hidden = true;
-      muteBtn.addEventListener('click', async () => { const me = getCurrentUser(); await fetch(`${API_BASE}/api/spaces/${encodeURIComponent(spaceId)}/members/${encodeURIComponent(m.user_id)}/mute`, {method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({by:me.id,muted:!m.muted})}); loadSpaceMembers(spaceId, manage, myId); });
-      const removeBtn = document.createElement('button'); removeBtn.type = 'button'; removeBtn.textContent = '✕';
-      removeBtn.addEventListener('click', async () => { const me = getCurrentUser(); await fetch(`${API_BASE}/api/spaces/${encodeURIComponent(spaceId)}/members/${encodeURIComponent(m.user_id)}`, {method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify({by:me.id})}); loadSpaceMembers(spaceId, manage, myId); });
-      actions.append(muteBtn, roleBtn, removeBtn); row.appendChild(actions);
-    }
-    list.appendChild(row);
-  });
-}
-
-document.getElementById('space-add-member-btn').addEventListener('click', async () => {
-  const me = getCurrentUser(); const targetUsername = document.getElementById('space-add-member-input').value.trim().replace(/^@/,''); const errorEl = document.getElementById('space-error'); errorEl.hidden = true;
-  if(!me || !targetUsername || !spaceModalState.spaceId) return;
-  try{
-    const res = await fetch(`${API_BASE}/api/spaces/${encodeURIComponent(spaceModalState.spaceId)}/members`, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({by:me.id,username:targetUsername})});
-    if(!res.ok) throw new Error(await messageError(res,'Не удалось добавить участника'));
-    document.getElementById('space-add-member-input').value = '';
-    loadSpaceMembers(spaceModalState.spaceId, true, me.id);
-  }catch(err){ errorEl.textContent = err.message; errorEl.hidden = false; }
-});
-
-document.getElementById('space-save-btn').addEventListener('click', async () => {
-  const me = getCurrentUser(); if(!me) return;
-  const name = document.getElementById('space-name-input').value.trim();
-  const description = document.getElementById('space-description-input').value.trim();
-  const isPrivate = document.getElementById('space-private-input').checked;
-  const errorEl = document.getElementById('space-error'); errorEl.hidden = true;
-  if(!name){ errorEl.textContent = 'Введите название'; errorEl.hidden = false; return; }
-  try{
-    const res = await fetch(`${API_BASE}/api/spaces`, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({owner_id:me.id,name,kind:spaceModalState.kind,description,is_private:isPrivate,photo:spaceModalState.photo})});
-    if(!res.ok) throw new Error(await messageError(res,'Не удалось создать'));
-    const created = await res.json();
-    for(const username of spaceModalState.selectedMembers){ try{ await fetch(`${API_BASE}/api/spaces/${encodeURIComponent(created.id)}/members`, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({by:me.id,username})}); }catch{} }
-    closeModal(spaceModal); await loadSpaces();
-  }catch(err){ errorEl.textContent = err.message; errorEl.hidden = false; }
-});
-
-document.getElementById('space-avatar-display').addEventListener('click', () => { if(spaceModalState.mode === 'create') document.getElementById('space-photo-file').click(); });
-document.getElementById('space-menu-avatar').addEventListener('click', () => { const chat = openChats.get(spaceModalState.spaceId); if(chat && (chat.my_role === 'owner' || chat.my_role === 'admin')) document.getElementById('space-photo-file').click(); });
-document.getElementById('space-photo-file').addEventListener('change', async event => {
-  const file = event.target.files[0]; event.target.value = '';
-  if(!file) return;
-  const errEl = document.getElementById(spaceModalState.mode === 'create' ? 'space-error' : 'space-detail-error'); errEl.hidden = true;
-  try{
-    const photo = await fileToAvatar(file);
-    if(spaceModalState.mode === 'create'){ spaceModalState.photo = photo; paintAvatar(document.getElementById('space-avatar-display'), photo); return; }
-    const me = getCurrentUser();
-    const res = await fetch(`${API_BASE}/api/spaces/${encodeURIComponent(spaceModalState.spaceId)}`, {method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({by:me.id, photo})});
-    if(!res.ok) throw new Error(await messageError(res,'Не удалось сохранить фото'));
-    const chat = openChats.get(spaceModalState.spaceId);
-    if(chat){ chat.photo = photo; paintAvatar(document.getElementById('space-menu-avatar'), photo); renderChatList(); if(activeChatId === chat.id) paintAvatar(convAvatar, photo); }
-  }catch(err){ errEl.textContent = err.message; errEl.hidden = false; }
-});
-
-const PERM_LABELS = [
-  ['send','Писать сообщения'], ['media','Голосовые, кружочки, файлы'], ['calls','Начинать групповой звонок'],
-  ['add_members','Добавлять участников'], ['invite_link','Создавать ссылки-приглашения'], ['pin','Закреплять сообщения']
-];
-function renderPermsPanel(chat){
-  const list = document.getElementById('space-perms-list'); list.innerHTML = '';
-  const perms = Object.assign({}, DEFAULT_PERMS, chat.permissions || {});
-  PERM_LABELS.forEach(([key, label]) => {
-    const row = document.createElement('label'); row.className = 'perm-row';
-    row.innerHTML = `<span>${escapeHtml(label)}</span><input type="checkbox" ${perms[key] ? 'checked' : ''}>`;
-    row.querySelector('input').addEventListener('change', async event => {
-      const me = getCurrentUser(); const errEl = document.getElementById('space-detail-error'); errEl.hidden = true;
-      const value = event.target.checked;
-      try{
-        const res = await fetch(`${API_BASE}/api/spaces/${encodeURIComponent(chat.id)}/permissions`, {method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({by:me.id, permissions:{[key]:value}})});
-        if(!res.ok) throw new Error(await messageError(res,'Не удалось сохранить права'));
-        const updated = await res.json(); chat.permissions = updated.permissions;
-      }catch(err){ event.target.checked = !value; errEl.textContent = err.message; errEl.hidden = false; }
-    });
-    list.appendChild(row);
-  });
-}
-
-function inviteUrl(code){ return location.origin + '/?join=' + encodeURIComponent(code); }
-function describeInvite(inv){
-  const parts = [];
-  if(inv.status === 'expired') parts.push('срок истёк');
-  else if(inv.status === 'exhausted') parts.push('лимит исчерпан');
-  else if(inv.expires_at){ const left = new Date(inv.expires_at) - Date.now(); const h = Math.max(1, Math.round(left/3600000)); parts.push(h >= 48 ? `ещё ${Math.round(h/24)} дн.` : `ещё ${h} ч.`); }
-  else parts.push('без срока');
-  parts.push(inv.max_uses ? `вступили ${inv.uses} из ${inv.max_uses}` : `вступили ${inv.uses}`);
-  return parts.join(' · ');
-}
-async function loadInvites(chat){
-  const me = getCurrentUser(); const box = document.getElementById('invite-list'); box.innerHTML = '';
-  const res = await fetch(`${API_BASE}/api/spaces/${encodeURIComponent(chat.id)}/invites?by=${encodeURIComponent(me.id)}`);
-  if(!res.ok) return;
-  (await res.json()).forEach(inv => {
-    const item = document.createElement('div'); item.className = 'invite-item' + (inv.status !== 'active' ? ' dead' : '');
-    const url = inviteUrl(inv.code);
-    item.innerHTML = `<div class="invite-link">${escapeHtml(url)}</div><div class="invite-meta">${escapeHtml(describeInvite(inv))}</div><div class="invite-actions"></div>`;
-    const actions = item.querySelector('.invite-actions');
-    if(inv.status === 'active'){
-      const copy = document.createElement('button'); copy.type = 'button'; copy.textContent = 'Копировать';
-      copy.addEventListener('click', async () => { try{ await navigator.clipboard.writeText(url); copy.textContent = 'Скопировано ✓'; }catch{ prompt('Скопируйте ссылку:', url); } });
-      actions.appendChild(copy);
-    }
-    const revoke = document.createElement('button'); revoke.type = 'button'; revoke.textContent = 'Отозвать';
-    revoke.addEventListener('click', async () => { await fetch(`${API_BASE}/api/spaces/${encodeURIComponent(chat.id)}/invites/${encodeURIComponent(inv.code)}?by=${encodeURIComponent(me.id)}`, {method:'DELETE'}); loadInvites(chat); });
-    actions.appendChild(revoke); box.appendChild(item);
-  });
-}
-document.getElementById('invite-create-btn').addEventListener('click', async () => {
-  const me = getCurrentUser(); const chat = openChats.get(spaceModalState.spaceId); if(!me || !chat) return;
-  const errEl = document.getElementById('space-detail-error'); errEl.hidden = true;
-  const hours = document.getElementById('invite-hours').value; const uses = document.getElementById('invite-uses').value;
-  try{
-    const res = await fetch(`${API_BASE}/api/spaces/${encodeURIComponent(chat.id)}/invites`, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({by:me.id, hours: hours ? Number(hours) : null, max_uses: uses ? Number(uses) : null})});
-    if(!res.ok) throw new Error(await messageError(res,'Не удалось создать ссылку'));
-    loadInvites(chat);
-  }catch(err){ errEl.textContent = err.message; errEl.hidden = false; }
-});
-
-async function handleJoinLink(){
-  let code = null;
-  try{ code = new URLSearchParams(location.search).get('join') || localStorage.getItem('tgclone_pending_join'); localStorage.removeItem('tgclone_pending_join'); }catch{}
-  if(!code) return;
-  history.replaceState(null, '', location.pathname);
-  const me = getCurrentUser(); if(!me) return;
-  try{
-    const res = await fetch(`${API_BASE}/api/invites/${encodeURIComponent(code)}`);
-    if(!res.ok){ alert('Ссылка-приглашение не найдена'); return; }
-    const info = await res.json();
-    if(info.status !== 'active'){ alert({revoked:'Ссылка отозвана', expired:'Срок действия ссылки истёк', exhausted:'Ссылка уже использована максимальное число раз'}[info.status] || 'Ссылка недействительна'); return; }
-    if(!confirm(`Вступить в группу «${info.name}»?` + (info.description ? `\n\n${info.description}` : '') + `\n\nУчастников: ${info.members}`)) return;
-    const join = await fetch(`${API_BASE}/api/invites/${encodeURIComponent(code)}/join`, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_id:me.id})});
-    if(!join.ok){ alert(await messageError(join,'Не удалось вступить')); return; }
-    const space = await join.json(); await loadSpaces();
-    if(openChats.get(space.id)) openChat(openChats.get(space.id));
-  }catch(err){ alert('Не удалось открыть ссылку'); }
-}
-
-setInterval(() => {
-  if(!getCurrentUser() || document.hidden) return;
-  loadSpaces().then(() => { const c = openChats.get(activeChatId); if(c && c.kind) messageInput.disabled = !canDo(c, 'send'); }).catch(() => {});
-}, 8000);
-
-document.getElementById('space-leave-btn').addEventListener('click', async () => {
-  const me = getCurrentUser(); if(!me || !spaceModalState.spaceId) return;
-  await fetch(`${API_BASE}/api/spaces/${encodeURIComponent(spaceModalState.spaceId)}/leave`, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_id:me.id})});
-  openChats.delete(spaceModalState.spaceId); if(activeChatId === spaceModalState.spaceId) activeChatId = null;
-  closeModal(spaceModal); renderChatList();
-});
-
-document.getElementById('space-delete-btn').addEventListener('click', async () => {
-  const me = getCurrentUser(); if(!me || !spaceModalState.spaceId) return;
-  await fetch(`${API_BASE}/api/spaces/${encodeURIComponent(spaceModalState.spaceId)}`, {method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify({by:me.id})});
-  openChats.delete(spaceModalState.spaceId); if(activeChatId === spaceModalState.spaceId) activeChatId = null;
-  closeModal(spaceModal); renderChatList();
-});
-
 // ==========================================================
 // Перетаскиваемое окно своей камеры в звонке
 // ==========================================================
@@ -6855,7 +6012,29 @@ async function initGoogleSignIn(){
 .msg.image-message .msg-quote,.msg.image-message .msg-forwarded{margin:6px 8px 4px;line-height:1.3;}
 .msg.image-message .media-pending{margin:0;}
 </style>
-<style id="no-groups">[data-space-kind="group"],.chat-tab[data-filter="groups"]{display:none!important}</style>
+<style id="patch4">
+.pe-root{position:fixed;inset:0;z-index:100;background:#0b0c10;color:#fff;display:flex;flex-direction:column;height:100dvh;user-select:none;-webkit-user-select:none;}
+.pe-head{display:flex;align-items:center;gap:8px;padding:calc(10px + env(safe-area-inset-top)) 12px 10px;}
+.pe-head .pe-sp{flex:1;}
+.pe-btn{border:0;background:rgba(255,255,255,.12);color:#fff;border-radius:12px;padding:9px 14px;font-size:15px;cursor:pointer;}
+.pe-btn:disabled{opacity:.5;}
+.pe-btn.primary{background:var(--accent,#3a78d8);font-weight:600;}
+.pe-stage{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;overflow:hidden;}
+.pe-canvas{display:block;touch-action:none;background:#111;}
+.pe-opts{padding:10px 12px;min-height:64px;max-height:170px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;touch-action:pan-y;}
+.pe-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+.pe-color{width:28px;height:28px;border-radius:50%;border:2px solid rgba(255,255,255,.35);cursor:pointer;padding:0;}
+.pe-color.on{border-color:#fff;box-shadow:0 0 0 2px var(--accent,#3a78d8);}
+.pe-tools{display:flex;padding:6px 6px calc(8px + env(safe-area-inset-bottom));border-top:1px solid rgba(255,255,255,.1);}
+.pe-tool{flex:1;border:0;background:transparent;color:rgba(255,255,255,.7);display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 0;font-size:10px;cursor:pointer;border-radius:10px;}
+.pe-tool .ic{font-size:20px;line-height:1.1;}
+.pe-tool.on{color:#fff;background:rgba(255,255,255,.14);}
+.pe-emojis{display:flex;flex-wrap:wrap;gap:4px;}
+.pe-emojis button{border:0;background:transparent;font-size:26px;cursor:pointer;padding:2px 4px;border-radius:8px;}
+.pe-input{flex:1;min-width:120px;padding:9px 12px;border-radius:10px;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.08);color:#fff;font-size:15px;}
+.pe-range{flex:1;min-width:120px;accent-color:var(--accent,#3a78d8);}
+.pe-note{font-size:12px;color:rgba(255,255,255,.65);}
+</style>
 <style id="v6-fixed-css">
 /* Фронтальная камера — зеркалим. Основная (задняя) камера — НЕ зеркалим. */
 .camera-preview.rear-camera { transform: scaleX(1) !important; }
@@ -7318,7 +6497,7 @@ async function collectChats(userId){
     const msgs = await getJSON('/api/messages?user_a=' + encodeURIComponent(userId) + '&user_b=' + encodeURIComponent(c.id) + '&viewer=' + encodeURIComponent(userId));
     if(msgs.length) out.push({kind:'dm', id:c.id, title:c.id === userId ? 'Saved' : (c.display_name || c.username || ''), messages: msgs});
   }
-  let spaces = []; try{ spaces = await getJSON('/api/spaces/' + encodeURIComponent(userId)); }catch{}   // группы убраны
+  let spaces = [];
   for(const s of spaces){
     const msgs = await getJSON('/api/space-messages/' + encodeURIComponent(s.id) + '?viewer=' + encodeURIComponent(userId));
     if(msgs.length) out.push({kind:'sp', id:s.id, title:s.name || '', messages: msgs});
@@ -8638,6 +7817,375 @@ convMessages.addEventListener('load', e => {
     convMessages.scrollTop = convMessages.scrollHeight;
   }
 }, true);
+</script>
+<script id="patch4-js">
+(function(){
+  const COLORS = ['#ffffff', '#000000', '#ff3b30', '#ff9500', '#ffcc00', '#34c759', '#007aff', '#af52de'];
+  const EMOJIS = ['😀', '😂', '🤣', '😍', '😎', '😮', '😢', '😡', '🤔', '🙏', '👍', '👎', '👏', '❤️', '🔥', '🎉', '💯', '✨', '⭐', '🌹', '🎁', '🍕', '☀️', '🌈', '💀', '🥳'];
+  const QUALITY = {low: {label: 'Низкое', max: 960, q: 0.6}, mid: {label: 'Среднее', max: 1600, q: 0.8}, high: {label: 'Высокое', max: 2560, q: 0.92}};
+  const MAX_BASE = 3000;
+  const EMOJI_FONT = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
+  const TEXT_K = 400, EMOJI_K = 250, BRUSH_K = 1500;
+  const TOOLS = [['rotate', '↻', 'Поворот'], ['crop', '✂', 'Обрезка'], ['draw', '✎', 'Рисунок'], ['text', 'T', 'Текст'], ['emoji', '😊', 'Смайлы'], ['quality', '⚙', 'Качество']];
+
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const isDark = hex => { const n = parseInt(hex.slice(1), 16); const r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255; return 0.299 * r + 0.587 * g + 0.114 * b < 90; };
+  const mctx = document.createElement('canvas').getContext('2d');
+  function el(tag, cls, text){ const n = document.createElement(tag); if(cls) n.className = cls; if(text != null) n.textContent = text; return n; }
+
+  function loadImage(file){
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('load')); };
+      img.src = url;
+    });
+  }
+
+  function drawItems(ctx, list){
+    for(const it of list){
+      if(it.type === 'stroke'){
+        const p = it.pts;
+        ctx.strokeStyle = it.color; ctx.lineWidth = it.size; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+        ctx.beginPath(); ctx.moveTo(p[0][0], p[0][1]);
+        if(p.length === 1) ctx.lineTo(p[0][0] + 0.01, p[0][1]);
+        for(let i = 1; i < p.length - 1; i++){
+          const mx = (p[i][0] + p[i + 1][0]) / 2, my = (p[i][1] + p[i + 1][1]) / 2;
+          ctx.quadraticCurveTo(p[i][0], p[i][1], mx, my);
+        }
+        if(p.length > 1) ctx.lineTo(p[p.length - 1][0], p[p.length - 1][1]);
+        ctx.stroke();
+      }else if(it.type === 'text'){
+        ctx.font = 'bold ' + it.size + 'px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.lineJoin = 'round'; ctx.lineWidth = Math.max(2, it.size / 7);
+        ctx.strokeStyle = isDark(it.color) ? 'rgba(255,255,255,.85)' : 'rgba(0,0,0,.65)';
+        ctx.strokeText(it.text, it.x, it.y);
+        ctx.fillStyle = it.color; ctx.fillText(it.text, it.x, it.y);
+      }else if(it.type === 'emoji'){
+        ctx.font = it.size + 'px ' + EMOJI_FONT; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#000'; ctx.fillText(it.ch, it.x, it.y);
+      }
+    }
+  }
+  function bounds(it){
+    if(it.type === 'text'){
+      mctx.font = 'bold ' + it.size + 'px sans-serif';
+      const w = mctx.measureText(it.text).width;
+      return {x: it.x - w / 2, y: it.y - it.size * 0.6, w, h: it.size * 1.2};
+    }
+    return {x: it.x - it.size * 0.6, y: it.y - it.size * 0.6, w: it.size * 1.2, h: it.size * 1.2};
+  }
+
+  window.openPhotoEditor = async function(file, onDone){
+    let img;
+    try{ img = await loadImage(file); }
+    catch{ alert('Не удалось открыть это фото для редактирования'); return; }
+
+    const sc = Math.min(1, MAX_BASE / Math.max(img.naturalWidth, img.naturalHeight));
+    let base = document.createElement('canvas');
+    base.width = Math.max(1, Math.round(img.naturalWidth * sc));
+    base.height = Math.max(1, Math.round(img.naturalHeight * sc));
+    base.getContext('2d').drawImage(img, 0, 0, base.width, base.height);
+
+    let items = [], selected = null, mode = 'draw', crop = null, quality = 'mid', color = '#ff3b30', drag = null, estTok = 0;
+    const vals = {brush: 10, text: 25, emoji: 25};
+
+    // ---------- разметка
+    const root = el('div', 'pe-root');
+    const head = el('div', 'pe-head');
+    const cancelBtn = el('button', 'pe-btn', '✕'); cancelBtn.type = 'button';
+    const undoBtn = el('button', 'pe-btn', '↶'); undoBtn.type = 'button';
+    const doneBtn = el('button', 'pe-btn primary', 'Готово'); doneBtn.type = 'button';
+    head.append(cancelBtn, undoBtn, el('span', 'pe-sp'), doneBtn);
+    const stage = el('div', 'pe-stage');
+    const view = el('canvas', 'pe-canvas');
+    stage.appendChild(view);
+    const opts = el('div', 'pe-opts');
+    const tools = el('div', 'pe-tools');
+    const toolBtns = {};
+    TOOLS.forEach(([id, ic, label]) => {
+      const b = el('button', 'pe-tool'); b.type = 'button';
+      b.append(el('span', 'ic', ic), el('span', '', label));
+      b.addEventListener('click', () => { if(id === 'rotate') rotate(); else setMode(id); });
+      toolBtns[id] = b; tools.appendChild(b);
+    });
+    root.append(head, stage, opts, tools);
+    document.body.appendChild(root);
+
+    // ---------- вспомогательное
+    function px(){ return view.width / (view.getBoundingClientRect().width || view.width); }
+    function toBase(e){
+      const r = view.getBoundingClientRect();
+      return [(e.clientX - r.left) * view.width / (r.width || 1), (e.clientY - r.top) * view.height / (r.height || 1)];
+    }
+    function fit(){
+      const w = stage.clientWidth - 16, h = stage.clientHeight - 16;
+      if(w <= 0 || h <= 0) return;
+      const s = Math.min(w / base.width, h / base.height);
+      view.style.width = Math.floor(base.width * s) + 'px';
+      view.style.height = Math.floor(base.height * s) + 'px';
+    }
+    function bake(){ drawItems(base.getContext('2d'), items); items = []; selected = null; }
+
+    function drawSelection(ctx, it){
+      const b = bounds(it), k = px(), pad = 6 * k;
+      ctx.save(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2 * k; ctx.setLineDash([8 * k, 6 * k]);
+      ctx.strokeRect(b.x - pad, b.y - pad, b.w + pad * 2, b.h + pad * 2); ctx.restore();
+    }
+    function drawCrop(ctx){
+      const c = crop, W = base.width, H = base.height, k = px();
+      ctx.fillStyle = 'rgba(0,0,0,.55)';
+      ctx.fillRect(0, 0, W, c.y); ctx.fillRect(0, c.y + c.h, W, H - c.y - c.h);
+      ctx.fillRect(0, c.y, c.x, c.h); ctx.fillRect(c.x + c.w, c.y, W - c.x - c.w, c.h);
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 2 * k; ctx.strokeRect(c.x, c.y, c.w, c.h);
+      ctx.strokeStyle = 'rgba(255,255,255,.45)'; ctx.lineWidth = k;
+      for(let i = 1; i < 3; i++){
+        ctx.beginPath(); ctx.moveTo(c.x + c.w * i / 3, c.y); ctx.lineTo(c.x + c.w * i / 3, c.y + c.h); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(c.x, c.y + c.h * i / 3); ctx.lineTo(c.x + c.w, c.y + c.h * i / 3); ctx.stroke();
+      }
+      ctx.fillStyle = '#fff';
+      const s = 16 * k;
+      [[c.x, c.y], [c.x + c.w, c.y], [c.x, c.y + c.h], [c.x + c.w, c.y + c.h]].forEach(p => ctx.fillRect(p[0] - s / 2, p[1] - s / 2, s, s));
+      const m = 10 * k;
+      [[c.x + c.w / 2, c.y], [c.x + c.w / 2, c.y + c.h], [c.x, c.y + c.h / 2], [c.x + c.w, c.y + c.h / 2]].forEach(p => ctx.fillRect(p[0] - m / 2, p[1] - m / 2, m, m));
+    }
+    function render(){
+      if(view.width !== base.width || view.height !== base.height){ view.width = base.width; view.height = base.height; fit(); }
+      const ctx = view.getContext('2d');
+      ctx.clearRect(0, 0, view.width, view.height);
+      ctx.drawImage(base, 0, 0);
+      drawItems(ctx, items);
+      if((mode === 'text' || mode === 'emoji') && selected) drawSelection(ctx, selected);
+      if(mode === 'crop' && crop) drawCrop(ctx);
+    }
+
+    // ---------- действия
+    function rotate(){
+      bake();
+      const n = document.createElement('canvas'); n.width = base.height; n.height = base.width;
+      const ctx = n.getContext('2d'); ctx.translate(base.height, 0); ctx.rotate(Math.PI / 2); ctx.drawImage(base, 0, 0);
+      base = n;
+      if(mode === 'crop') crop = {x: 0, y: 0, w: base.width, h: base.height};
+      render();
+    }
+    function applyCrop(){
+      const c = crop;
+      if(!c || (c.w >= base.width - 1 && c.h >= base.height - 1 && c.x <= 1 && c.y <= 1)){ setMode('draw'); return; }
+      bake();
+      const w = Math.max(1, Math.round(c.w)), h = Math.max(1, Math.round(c.h));
+      const n = document.createElement('canvas'); n.width = w; n.height = h;
+      n.getContext('2d').drawImage(base, Math.round(c.x), Math.round(c.y), w, h, 0, 0, w, h);
+      base = n; crop = null; setMode('draw');
+    }
+    function undo(){
+      if(!items.length) return;
+      const it = items.pop(); if(selected === it) selected = null;
+      render(); buildOptions();
+    }
+    function addText(){
+      const it = {type: 'text', text: 'Текст', color, size: vals.text * base.width / TEXT_K, x: base.width / 2, y: base.height / 2};
+      items.push(it); selected = it; render(); buildOptions();
+      const inp = opts.querySelector('.pe-input'); if(inp){ inp.focus(); inp.select(); }
+    }
+    function addEmoji(ch){
+      const it = {type: 'emoji', ch, size: vals.emoji * base.width / EMOJI_K, x: base.width / 2, y: base.height / 2};
+      items.push(it); selected = it; render(); buildOptions();
+    }
+    function flatten(maxDim){
+      const s = Math.min(1, maxDim / Math.max(base.width, base.height));
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(base.width * s)); c.height = Math.max(1, Math.round(base.height * s));
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+      ctx.drawImage(base, 0, 0, c.width, c.height);
+      ctx.save(); ctx.scale(c.width / base.width, c.height / base.height); drawItems(ctx, items); ctx.restore();
+      return c;
+    }
+    const toBlob = (c, q) => new Promise(res => c.toBlob(res, 'image/jpeg', q));
+
+    // ---------- панель настроек
+    function colorRow(){
+      const row = el('div', 'pe-row');
+      COLORS.forEach(c => {
+        const b = el('button', 'pe-color' + (c === color ? ' on' : '')); b.type = 'button'; b.style.background = c;
+        b.addEventListener('click', () => {
+          color = c;
+          if(selected && selected.type === 'text'){ selected.color = c; render(); }
+          row.querySelectorAll('.pe-color').forEach(x => x.classList.toggle('on', x === b));
+        });
+        row.appendChild(b);
+      });
+      return row;
+    }
+    function sizeRow(key){
+      const row = el('div', 'pe-row');
+      const lim = {brush: [3, 50], text: [8, 100], emoji: [8, 100]}[key];
+      const K = {brush: BRUSH_K, text: TEXT_K, emoji: EMOJI_K}[key];
+      let v = vals[key];
+      if(selected && selected.type === key) v = clamp(Math.round(selected.size * K / base.width), lim[0], lim[1]);
+      const r = el('input', 'pe-range'); r.type = 'range'; r.min = String(lim[0]); r.max = String(lim[1]); r.value = String(v);
+      r.addEventListener('input', () => {
+        const nv = Number(r.value); vals[key] = nv;
+        if(selected && selected.type === key){ selected.size = nv * base.width / K; render(); }
+      });
+      row.append(el('span', 'pe-note', 'Размер'), r);
+      if(key !== 'brush'){
+        const del = el('button', 'pe-btn', '🗑'); del.type = 'button';
+        del.addEventListener('click', () => { if(selected){ items.splice(items.indexOf(selected), 1); selected = null; render(); buildOptions(); } });
+        row.appendChild(del);
+      }
+      return row;
+    }
+    function textRow(){
+      const row = el('div', 'pe-row');
+      const inp = el('input', 'pe-input'); inp.type = 'text'; inp.maxLength = 60; inp.placeholder = 'Выбери надпись или добавь новую';
+      const has = selected && selected.type === 'text';
+      inp.disabled = !has; if(has) inp.value = selected.text;
+      inp.addEventListener('input', () => { if(selected && selected.type === 'text'){ selected.text = inp.value || ' '; render(); } });
+      const add = el('button', 'pe-btn', '＋ Надпись'); add.type = 'button';
+      add.addEventListener('click', addText);
+      row.append(inp, add);
+      return row;
+    }
+    function emojiGrid(){
+      const g = el('div', 'pe-emojis');
+      EMOJIS.forEach(ch => { const b = el('button', '', ch); b.type = 'button'; b.addEventListener('click', () => addEmoji(ch)); g.appendChild(b); });
+      return g;
+    }
+    async function estimate(info){
+      const tok = ++estTok; info.textContent = '…';
+      const Q = QUALITY[quality];
+      const blob = await toBlob(flatten(Q.max), Q.q);
+      if(tok === estTok && info.isConnected && blob) info.textContent = '≈ ' + formatFileSize(blob.size);
+    }
+    function buildOptions(){
+      opts.innerHTML = '';
+      if(mode === 'draw'){ opts.append(colorRow(), sizeRow('brush')); }
+      else if(mode === 'text'){ opts.append(textRow(), colorRow(), sizeRow('text')); }
+      else if(mode === 'emoji'){ opts.append(emojiGrid(), sizeRow('emoji')); }
+      else if(mode === 'crop'){
+        const row = el('div', 'pe-row');
+        const apply = el('button', 'pe-btn primary', 'Применить обрезку'); apply.type = 'button'; apply.addEventListener('click', applyCrop);
+        const reset = el('button', 'pe-btn', 'Сбросить'); reset.type = 'button';
+        reset.addEventListener('click', () => { crop = {x: 0, y: 0, w: base.width, h: base.height}; render(); });
+        row.append(apply, reset, el('span', 'pe-note', 'Тяни за углы и стороны рамки'));
+        opts.appendChild(row);
+      }else if(mode === 'quality'){
+        const row = el('div', 'pe-row');
+        const info = el('span', 'pe-note', '');
+        Object.keys(QUALITY).forEach(k => {
+          const b = el('button', 'pe-btn' + (k === quality ? ' primary' : ''), QUALITY[k].label); b.type = 'button';
+          b.addEventListener('click', () => { quality = k; row.querySelectorAll('.pe-btn').forEach(x => x.classList.toggle('primary', x === b)); estimate(info); });
+          row.appendChild(b);
+        });
+        row.appendChild(info); opts.appendChild(row);
+        estimate(info);
+      }
+    }
+    function setMode(m){
+      mode = m; selected = null;
+      crop = m === 'crop' ? {x: 0, y: 0, w: base.width, h: base.height} : null;
+      Object.keys(toolBtns).forEach(id => toolBtns[id].classList.toggle('on', id === m));
+      buildOptions(); render();
+    }
+
+    // ---------- касания
+    function hitItem(pt){
+      const pad = 10 * px();
+      for(let i = items.length - 1; i >= 0; i--){
+        const it = items[i]; if(it.type !== mode) continue;
+        const b = bounds(it);
+        if(pt[0] >= b.x - pad && pt[0] <= b.x + b.w + pad && pt[1] >= b.y - pad && pt[1] <= b.y + b.h + pad) return it;
+      }
+      return null;
+    }
+    function cropSide(pt){
+      const t = 28 * px(), c = crop;
+      const L = Math.abs(pt[0] - c.x) < t, R = Math.abs(pt[0] - (c.x + c.w)) < t;
+      const T = Math.abs(pt[1] - c.y) < t, B = Math.abs(pt[1] - (c.y + c.h)) < t;
+      const inX = pt[0] > c.x - t && pt[0] < c.x + c.w + t, inY = pt[1] > c.y - t && pt[1] < c.y + c.h + t;
+      let side = '';
+      if(T && inX) side += 't'; else if(B && inX) side += 'b';
+      if(L && inY) side += 'l'; else if(R && inY) side += 'r';
+      return side || 'move';
+    }
+    function cropMove(pt){
+      const d = drag, o = d.orig, W = base.width, H = base.height;
+      const dx = pt[0] - d.start[0], dy = pt[1] - d.start[1];
+      if(d.side === 'move'){
+        crop = {x: clamp(o.x + dx, 0, W - o.w), y: clamp(o.y + dy, 0, H - o.h), w: o.w, h: o.h};
+        return;
+      }
+      const min = Math.min(60 * px(), Math.min(W, H) / 2);
+      let x1 = o.x, y1 = o.y, x2 = o.x + o.w, y2 = o.y + o.h;
+      if(d.side.includes('l')) x1 = clamp(o.x + dx, 0, x2 - min);
+      if(d.side.includes('r')) x2 = clamp(o.x + o.w + dx, x1 + min, W);
+      if(d.side.includes('t')) y1 = clamp(o.y + dy, 0, y2 - min);
+      if(d.side.includes('b')) y2 = clamp(o.y + o.h + dy, y1 + min, H);
+      crop = {x: x1, y: y1, w: x2 - x1, h: y2 - y1};
+    }
+    view.addEventListener('contextmenu', e => e.preventDefault());
+    view.addEventListener('pointerdown', e => {
+      e.preventDefault();
+      try{ view.setPointerCapture(e.pointerId); }catch{}
+      const pt = toBase(e);
+      if(mode === 'draw'){
+        const it = {type: 'stroke', color, size: Math.max(2, vals.brush * base.width / BRUSH_K), pts: [pt]};
+        items.push(it); drag = {kind: 'stroke', it};
+        drawItems(view.getContext('2d'), [it]);
+      }else if(mode === 'text' || mode === 'emoji'){
+        const hit = hitItem(pt);
+        selected = hit;
+        if(hit) drag = {kind: 'move', it: hit, dx: pt[0] - hit.x, dy: pt[1] - hit.y};
+        render(); buildOptions();
+      }else if(mode === 'crop' && crop){
+        drag = {kind: 'crop', side: cropSide(pt), start: pt, orig: Object.assign({}, crop)};
+      }
+    });
+    view.addEventListener('pointermove', e => {
+      if(!drag) return;
+      const pt = toBase(e);
+      if(drag.kind === 'stroke'){
+        const pts = drag.it.pts, last = pts[pts.length - 1];
+        pts.push(pt);
+        const ctx = view.getContext('2d');
+        ctx.strokeStyle = drag.it.color; ctx.lineWidth = drag.it.size; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+        ctx.beginPath(); ctx.moveTo(last[0], last[1]); ctx.lineTo(pt[0], pt[1]); ctx.stroke();
+      }else if(drag.kind === 'move'){
+        drag.it.x = pt[0] - drag.dx; drag.it.y = pt[1] - drag.dy; render();
+      }else if(drag.kind === 'crop'){
+        cropMove(pt); render();
+      }
+    });
+    ['pointerup', 'pointercancel'].forEach(n => view.addEventListener(n, () => {
+      const was = drag; drag = null;
+      if(was && was.kind === 'stroke') render();
+    }));
+
+    // ---------- закрытие и результат
+    const onResize = () => { fit(); render(); };
+    const onKey = e => { if(e.key === 'Escape') close(); };
+    function close(){ window.removeEventListener('resize', onResize); document.removeEventListener('keydown', onKey); root.remove(); }
+    window.addEventListener('resize', onResize);
+    document.addEventListener('keydown', onKey);
+    cancelBtn.addEventListener('click', close);
+    undoBtn.addEventListener('click', undo);
+    doneBtn.addEventListener('click', async () => {
+      doneBtn.disabled = true;
+      const Q = QUALITY[quality];
+      let blob = null;
+      try{ blob = await toBlob(flatten(Q.max), Q.q); }catch{}
+      if(!blob){ alert('Не удалось сохранить фото'); doneBtn.disabled = false; return; }
+      const name = (file.name || 'photo').replace(/\.[^.]+$/, '') + '.jpg';
+      close();
+      onDone(new File([blob], name, {type: 'image/jpeg'}));
+    });
+
+    setMode('draw');
+    requestAnimationFrame(() => { fit(); render(); });
+  };
+})();
 </script>
 </body>
 </html>

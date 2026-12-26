@@ -59,20 +59,6 @@ def purge_groups():
     return True
 
 
-def create_device(user_id, name):
-    device = {"id": str(uuid.uuid4()), "user_id": user_id, "name": name, "created_at": datetime.now(timezone.utc).isoformat()}
-    with get_connection() as conn:
-        conn.execute("INSERT INTO devices (id, user_id, name, created_at) VALUES (?, ?, ?, ?)", tuple(device.values()))
-        conn.commit()
-    return device
-
-
-def get_devices(user_id):
-    with get_connection() as conn:
-        rows = conn.execute("SELECT * FROM devices WHERE user_id = ? ORDER BY created_at DESC", (user_id,)).fetchall()
-    return [dict(row) for row in rows]
-
-
 # ---------- закреплённые чаты ----------
 MAX_PINNED = 5
 

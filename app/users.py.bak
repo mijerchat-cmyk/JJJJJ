@@ -271,6 +271,7 @@ def delete_account(user_id):
             "DELETE FROM devices WHERE user_id = ?",
             "DELETE FROM user_settings WHERE user_id = ?",
             "DELETE FROM reports WHERE reporter_id = ? OR target_user_id = ?",
+            "DELETE FROM user_keys WHERE user_id = ?",
             "DELETE FROM users WHERE id = ?",
         ):
             n = sql.count("?")

@@ -7,7 +7,7 @@ import threading
 import time
 
 from app.database import init_db
-from app.users import create_user, get_user, find_by_username, update_user
+from app.users import get_user, find_by_username, update_user
 from app.messages import (
     create_message, get_conversation, get_conversations,
     mark_read, mark_played, set_pinned, delete_message,
@@ -15,7 +15,7 @@ from app.messages import (
 from app.workspace import get_settings, update_settings
 from app.contacts import add_contact, get_contact_ids, remove_contact, get_contact_aliases, set_contact_alias
 from app.blocks import block_user, unblock_user, is_blocked, get_blocked_ids
-APP_VERSION = "v19-e2ee"
+APP_VERSION = "v20-clean"
 
 from app import messages as messages_mod
 from app import workspace as pins_mod
@@ -278,7 +278,57 @@ class Handler(BaseHTTPRequestHandler):
     # GET
     # =====================================================
 
+    def _guard(self, method):
+        """Личные запросы: только со своего устройства и только за себя."""
+        path = self.path.split("?")[0]
+        data = {} if method == "GET" else self.read_json_body()
+        if not isinstance(data, dict):
+            data = {}
+        ids = None
+        if method == "GET":
+            q = parse_qs(urlsplit(self.path).query)
+            one = lambda k: (q.get(k) or [""])[0]
+            for p in ("/api/activity/", "/api/pinned-chats/", "/api/unread/", "/api/contacts/",
+                      "/api/blocks/", "/api/conversations/", "/api/settings/"):
+                if path.startswith(p):
+                    ids = [path[len(p):].split("/")[0]]
+            if path.startswith("/api/presence/"):
+                ids = [one("viewer")]
+            if path.startswith("/api/messages"):
+                ids = [one("user_a"), one("viewer") or one("user_a")]
+            if path == "/api/admin/check":
+                ids = [one("user")]
+            if path == "/api/admin/reports":
+                ids = [one("admin")]
+        elif method == "POST":
+            fields = {"/api/messages": "from_user", "/api/messages/read": "reader_id",
+                      "/api/messages/played": "user_id", "/api/messages/pin": "user_id",
+                      "/api/messages/delete": "user_id", "/api/reactions": "user_id",
+                      "/api/activity": "user_id", "/api/presence": "user_id",
+                      "/api/pinned-chats": "user_id", "/api/reports": "reporter_id",
+                      "/api/admin/resolve": "admin", "/api/contacts": "owner_id",
+                      "/api/contacts/remove": "owner_id", "/api/contacts/alias": "owner_id",
+                      "/api/blocks": "blocker_id", "/api/blocks/remove": "blocker_id"}
+            if self.path in fields:
+                ids = [str(data.get(fields[self.path], "")).strip()]
+        else:
+            for p in ("/api/users/", "/api/settings/", "/api/contacts/"):
+                if path.startswith(p):
+                    ids = [path[len(p):].split("/")[0]]
+        if ids is None:
+            return True
+        user_id, _device = self._device_auth()
+        if not user_id:
+            self.send_json(401, {"error": "Сеанс недействителен. Войдите заново", "session_invalid": True})
+            return False
+        if any(i != user_id for i in ids):
+            self.send_json(403, {"error": "Нет доступа"})
+            return False
+        return True
+
     def do_GET(self):
+        if not self._guard("GET"):
+            return
 
         # Апгрейд до WebSocket для сигналинга звонков — держим на том же
         # порту, что и остальной API, чтобы не городить второй порт/прокси.
@@ -580,6 +630,8 @@ class Handler(BaseHTTPRequestHandler):
                     calls.push(uid, {"type": "sync", "scope": sync[0]})
 
     def _do_post_inner(self):
+        if not self._guard("POST"):
+            return
 
         # Устройство записало новое в Drive — даём знать остальным устройствам этого аккаунта.
         if self.path == "/api/drive/poke":
@@ -716,69 +768,6 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as exc:
                 print("EMAIL SIGNUP ERROR:", exc)
                 self.send_json(500, {"error": "Не удалось создать аккаунт"})
-            return
-
-        # Создание пользователя
-        if self.path == "/api/users":
-
-            data = self.read_json_body()
-
-            if not data:
-                self.send_json(400, {
-                    "error": "Invalid JSON"
-                })
-                return
-
-            username = str(
-                data.get("username", "")
-            ).strip()
-
-            display_name = str(
-                data.get("display_name", "")
-            ).strip()
-
-            # Проверка username
-            if not username:
-                self.send_json(400, {
-                    "error": "Username is required"
-                })
-                return
-
-            # Проверка имени
-            if not display_name:
-                self.send_json(400, {
-                    "error": "Display name is required"
-                })
-                return
-
-            if not data.get("accepted_terms"):
-                self.send_json(400, {"error": "Нужно принять правила и политику конфиденциальности"})
-                return
-
-            # Проверяем, существует ли username
-            if find_by_username(username):
-                self.send_json(409, {
-                    "error": "Username already exists"
-                })
-                return
-
-            try:
-                user = create_user(
-                    username,
-                    display_name
-                )
-                if data.get("accepted_terms"):
-                    users_mod.accept_terms(user["id"])
-
-                self.send_json(201, self._login_response(user))
-
-            except Exception as error:
-                print("CREATE USER ERROR:", error)
-
-                self.send_json(500, {
-                    "error": "Failed to create user"
-                })
-
             return
 
         # Отправка сообщения (текст или голосовое)
@@ -1106,6 +1095,8 @@ class Handler(BaseHTTPRequestHandler):
         })
 
     def do_PUT(self):
+        if not self._guard("PUT"):
+            return
         if self.path.startswith("/api/users/"):
             user_id = self.path.replace("/api/users/", "", 1)
             data = self.read_json_body() or {}
@@ -1135,6 +1126,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_json(404, {"error": "Not found"})
 
     def do_DELETE(self):
+        if not self._guard("DELETE"):
+            return
         # Удаление аккаунта: DELETE /api/users/<id>  тело: {confirm: "<username>"}
         if self.path.startswith("/api/users/"):
             uid = self.path[len("/api/users/"):].split("?")[0]

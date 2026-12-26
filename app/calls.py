@@ -282,6 +282,9 @@ def handle_client_message(handler, state, message):
         # ноутбук). Старые соединения больше НЕ выгоняем: иначе устройства по кругу
         # вытесняли друг друга. Звонки идут на последнее подключённое устройство,
         # обновления чата — на все.
+        from app import devices
+        if devices.authenticate(message.get("device_id"), message.get("token")) != user_id:
+            return
         register(user_id, handler)
         state["user_id"] = user_id
         handler.send_ws_json({"type": "hello-ack", "user_id": user_id})

@@ -1,5 +1,3 @@
-import random
-import re
 import uuid
 from datetime import datetime, timezone
 
@@ -14,34 +12,6 @@ def _public(row):
     for key in _PRIVATE_FIELDS:
         data.pop(key, None)
     return data
-
-
-def create_user(username, display_name):
-    user_id = str(uuid.uuid4())
-    created_at = datetime.now(timezone.utc).isoformat()
-
-    with get_connection() as conn:
-        conn.execute(
-            """
-            INSERT INTO users
-            (id, username, display_name, created_at)
-            VALUES (?, ?, ?, ?)
-            """,
-            (
-                user_id,
-                username,
-                display_name,
-                created_at
-            ),
-        )
-        conn.commit()
-
-    return {
-        "id": user_id,
-        "username": username,
-        "display_name": display_name,
-        "created_at": created_at,
-    }
 
 
 def get_user(user_id):
@@ -115,35 +85,6 @@ def create_verified_user(username, display_name, email, google_sub=None):
             "INSERT INTO users (id, username, display_name, created_at, google_sub, email) "
             "VALUES (?, ?, ?, ?, ?, ?)",
             (user_id, username, display_name, created_at, google_sub, email),
-        )
-        conn.commit()
-    accept_terms(user_id)
-    return get_user(user_id)
-
-
-def _free_username(email, name):
-    """Подбирает свободный username (3–20 символов: латиница, цифры, «_»)."""
-    base = re.sub(r"[^a-zA-Z0-9_]", "", (email or "").split("@")[0]) \
-        or re.sub(r"[^a-zA-Z0-9_]", "", name or "") or "user"
-    base = base[:14]
-    if len(base) < 3:
-        base = (base + "user")[:6]
-    candidate = base
-    while find_by_username(candidate):
-        candidate = f"{base}{random.randint(100, 99999)}"[:20]
-    return candidate
-
-
-def create_google_user(sub, email, display_name):
-    user_id = str(uuid.uuid4())
-    created_at = datetime.now(timezone.utc).isoformat()
-    display_name = (display_name or "").strip()[:40] or (email or "User").split("@")[0]
-    username = _free_username(email, display_name)
-    with get_connection() as conn:
-        conn.execute(
-            "INSERT INTO users (id, username, display_name, created_at, google_sub, email) "
-            "VALUES (?, ?, ?, ?, ?, ?)",
-            (user_id, username, display_name, created_at, sub, email),
         )
         conn.commit()
     accept_terms(user_id)

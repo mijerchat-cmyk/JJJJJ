@@ -24,7 +24,7 @@ def manifest():
     return json.dumps({
         "id": "/", "name": APP_NAME, "short_name": "Mijer", "start_url": "/", "scope": "/",
         "display": "standalone", "background_color": BG, "theme_color": THEME, "lang": "ru",
-        "description": "Мессенджер: чаты, группы, голосовые и видеозвонки",
+        "description": "Мессенджер: чаты, голосовые и видеозвонки",
         "icons": icons,
     }, ensure_ascii=False)
 
